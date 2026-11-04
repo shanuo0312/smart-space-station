@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d10">
+  <meta name="description" content="Smart Space Station — 基于 dsh-superagent 的项目型 AI 工作台">
+  <title>Smart Space Station</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          <strong>SPACE STATION</strong>
+          <small>SUPER-AGENT CONTROL</small>
+        </div>
+      </div>
+
+      <nav class="primary-nav">
+        <button class="nav-item" data-view="overview"><span class="nav-icon">⌂</span><span>Overview</span><b>3</b></button>
+        <button class="nav-item" data-view="portfolio"><span class="nav-icon">◫</span><span>Portfolio</span></button>
+        <button class="nav-item active" data-view="project"><span class="nav-icon">◇</span><span>Project</span></button>
+        <div class="nav-separator"><span>OPERATIONS</span></div>
+        <button class="nav-item" data-view="source"><span class="nav-icon">⌁</span><span>Source</span><b class="quiet">4</b></button>
+        <button class="nav-item" data-view="trigger"><span class="nav-icon">↯</span><span>Trigger</span><b class="quiet">28</b></button>
+        <button class="nav-item" data-view="eval"><span class="nav-icon">◎</span><span>Eval</span></button>
+        <button class="nav-item" data-view="execution"><span class="nav-icon">▶</span><span>Execution</span><b class="live-dot"></b></button>
+        <button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span><span>Settings</span></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="system-mini">
+          <div class="system-mini-head"><span>Worker load</span><strong>3 / 6</strong></div>
+          <div class="load-track"><i style="width:50%"></i></div>
+          <small><span class="status-light"></span> All systems nominal</small>
+        </div>
+        <button class="profile-button" aria-label="用户菜单">
+          <span class="avatar">XY</span>
+          <span><strong>星阳</strong><small>Operator</small></span>
+          <i>•••</i>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-stage">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="打开导航">☰</button>
+        <div class="breadcrumb" id="breadcrumb">
+          <span>Workspace</span><i>/</i><strong>Smart Space Station</strong>
+        </div>
+        <div class="top-actions">
+          <button class="icon-button" id="searchButton" aria-label="搜索">⌕</button>
+          <button class="icon-button notification-button" aria-label="通知">♢<b>3</b></button>
+          <button class="system-chip"><span></span>Router online</button>
+        </div>
+      </header>
+
+      <section class="view active" id="projectView" data-page="project">
+        <div class="project-hero">
+          <div class="project-identity">
+            <div class="project-glyph">SS</div>
+            <div>
+              <div class="eyebrow">ACTIVE PROJECT · GITHUB / FEISHU</div>
+              <div class="title-line">
+                <h1>Smart Space Station</h1>
+                <span class="health on-track"><i></i>On track</span>
+              </div>
+              <p>让 Super-agent 主动接收、并行执行，并以项目目标管理长期交付。</p>
+            </div>
+          </div>
+          <div class="project-controls">
+            <button class="secondary-button" id="contextButton">Project context <span>v12</span></button>
+            <button class="pause-button" id="pauseButton"><i></i><span>Pause project</span></button>
+          </div>
+        </div>
+
+        <div class="milestone-strip">
+          <div class="milestone-copy">
+            <span>ACTIVE MILESTONE</span>
+            <strong>MVP · Project control plane</strong>
+            <small>目标日期 11月22日 · 18 天</small>
+          </div>
+          <div class="milestone-progress">
+            <div class="progress-meta"><span>Milestone progress</span><strong id="progressValue">64%</strong></div>
+            <div class="progress-track"><i id="progressBar" style="width:64%"></i></div>
+            <small>7 / 11 plan items completed</small>
+          </div>
+          <div class="milestone-stat"><span>Open tickets</span><strong>6</strong><small>3 working now</small></div>
+          <div class="milestone-stat warning"><span>Needs person</span><strong>2</strong><small>Oldest · 38 min</small></div>
+        </div>
+
+        <section class="command-center" aria-label="Super-agent 命令中心">
+          <div class="router-avatar"><span></span><span></span><span></span></div>
+          <div class="command-input-wrap">
+            <div class="command-label"><strong>Talk to Router</strong><span>它会将工作归入项目，经 Eval 授权后创建 Ticket</span></div>
+            <textarea id="commandInput" rows="1" placeholder="例如：把项目风险看板做出来，依赖 Ticket #A-104 完成后自动开始…"></textarea>
+            <div class="command-tools">
+              <div>
+                <button title="附加上下文">＋</button>
+                <button title="指定来源">⌁</button>
+                <span class="routing-hint">Auto-route · Observe</span>
+              </div>
+              <button class="send-button" id="sendCommand">Dispatch <span>↗</span></button>
+            </div>
+          </div>
+        </section>
+
+        <div class="workspace-grid">
+          <section class="board-section">
+            <div class="section-toolbar">
+              <div class="section-title">
+                <h2>Plan board</h2><span id="taskCount">12 items</span>
+              </div>
+              <div class="toolbar-actions">
+                <button class="filter-button active" data-filter="all">All</button>
+                <button class="filter-button" data-filter="mine">Needs person</button>
+                <div class="view-switch" role="group" aria-label="视图切换">
+                  <button class="active" data-board-view="board">▦</button>
+                  <button data-board-view="list">☷</button>
+                </div>
+              </div>
+            </div>
+            <div class="board" id="board" aria-live="polite"></div>
+          </section>
+
+          <aside class="right-rail">
+            <section class="attention-panel">
+              <div class="panel-head"><div><h2>Needs you</h2><span>2 actionable</span></div><button data-view-jump="overview">View all</button></div>
+              <article class="attention-card critical" data-attention="approval">
+                <div class="attention-type"><span>APPROVAL</span><time>12 min</time></div>
+                <h3>允许合并 Project Source API？</h3>
+                <p>Ticket <b>#A-108</b> 已通过 38 项测试，改动 186 行。</p>
+                <div class="attention-actions"><button class="approve-button">Approve</button><button class="ghost-button">Review</button></div>
+              </article>
+              <article class="attention-card" data-attention="answer">
+                <div class="attention-type"><span>ONE QUESTION</span><time>38 min</time></div>
+                <h3>Milestone 的 Done 是否要求 PR 合并？</h3>
+                <p>Worker 正在等待一个明确的验收规则。</p>
+                <button class="answer-button">Answer question <span>→</span></button>
+              </article>
+            </section>
+
+            <section class="activity-panel">
+              <div class="panel-head"><div><h2>Live activity</h2><span>Last 60 min</span></div><span class="pulse-label"><i></i>LIVE</span></div>
+              <ol class="activity-list" id="activityList">
+                <li><span class="event-dot green"></span><div><strong>Ticket #A-104 completed</strong><p>Dependency graph tests passed</p></div><time>2m</time></li>
+                <li><span class="event-dot blue"></span><div><strong>Worker-108 reported ready</strong><p>Waiting for merge approval</p></div><time>12m</time></li>
+                <li><span class="event-dot amber"></span><div><strong>Context updated to v12</strong><p>Added Definition of Done</p></div><time>24m</time></li>
+                <li><span class="event-dot violet"></span><div><strong>Trigger routed</strong><p>Feishu → Project #SSS</p></div><time>41m</time></li>
+              </ol>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view" id="overviewView" data-page="overview"></section>
+      <section class="view" id="portfolioView" data-page="portfolio"></section>
+      <section class="view generic-view" id="genericView" data-page="generic"></section>
+    </main>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="task-drawer" id="taskDrawer" aria-hidden="true" aria-label="Ticket 详情">
+    <div class="drawer-head">
+      <div><span id="drawerTicket">TICKET #A-108</span><h2 id="drawerTitle">Project Source API</h2></div>
+      <button id="closeDrawer" aria-label="关闭">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-status-row"><span class="stage-badge" id="drawerStage">NEEDS REVIEW</span><span class="worker-badge">worker-A-108</span><time>Active 1h 24m</time></div>
+      <section class="drawer-section">
+        <h3>Execution chain</h3>
+        <div class="execution-chain">
+          <div class="chain-node done"><i>1</i><span><b>Trigger</b><small>Project panel · explicit</small></span></div>
+          <div class="chain-line done"></div>
+          <div class="chain-node done"><i>2</i><span><b>Eval</b><small>accepted · policy v18</small></span></div>
+          <div class="chain-line done"></div>
+          <div class="chain-node done"><i>3</i><span><b>Mandate</b><small>scope: project-api</small></span></div>
+          <div class="chain-line active"></div>
+          <div class="chain-node active"><i>4</i><span><b>Ticket</b><small>awaiting review</small></span></div>
+        </div>
+      </section>
+      <section class="drawer-section split-info">
+        <div><span>PROJECT</span><strong>Smart Space Station</strong></div>
+        <div><span>MILESTONE</span><strong>MVP · Control plane</strong></div>
+        <div><span>CONTEXT</span><strong>Version 12</strong></div>
+        <div><span>MANDATE</span><strong>Explicit · active</strong></div>
+      </section>
+      <section class="drawer-section">
+        <h3>Acceptance criteria</h3>
+        <ul class="criteria-list">
+          <li class="done"><i>✓</i>面板操作必须产生不可变 Trigger</li>
+          <li class="done"><i>✓</i>只有 Eval 可以创建 Ticket</li>
+          <li class="done"><i>✓</i>重复请求不得重复创建 Binding</li>
+          <li><i></i>获得人工合并批准</li>
+        </ul>
+      </section>
+      <section class="drawer-section">
+        <div class="drawer-section-head"><h3>Latest report</h3><span>READY · 12 min ago</span></div>
+        <blockquote>实现完成。Project Source 已接入 Engine.receive，测试覆盖显式启动、幂等重放与拒绝分支。PR #42 等待审批。</blockquote>
+        <div class="artifact-row"><span class="artifact-icon">↗</span><div><strong>Pull request #42</strong><small>feat/project-source · 186 lines</small></div><button>Open</button></div>
+      </section>
+      <section class="drawer-section">
+        <div class="drawer-section-head"><h3>Timeline</h3><button>Full audit</button></div>
+        <ol class="drawer-timeline">
+          <li><i></i><div><strong>Worker reported ready</strong><small>12 min ago · Assignment 3</small></div></li>
+          <li><i></i><div><strong>38 tests passed</strong><small>16 min ago · job #test-982</small></div></li>
+          <li><i></i><div><strong>Assignment started</strong><small>1h 24m ago · worker-A-108</small></div></li>
+          <li><i></i><div><strong>Eval accepted Trigger</strong><small>1h 25m ago · explicit request</small></div></li>
+        </ol>
+      </section>
+    </div>
+    <div class="drawer-footer"><button class="ghost-button">Stop ticket</button><button class="approve-button drawer-approve">Approve merge</button></div>
+  </aside>
+
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+  <section class="context-modal" id="contextModal" aria-hidden="true" aria-label="项目上下文">
+    <div class="drawer-head"><div><span>PROJECT CONTEXT</span><h2>Smart Space Station · v12</h2></div><button id="closeContext">×</button></div>
+    <div class="context-content">
+      <div class="context-nav"><button class="active">Goals</button><button>Conventions</button><button>Decisions</button><button>Risks</button></div>
+      <div class="context-editor">
+        <span class="eyebrow">APPROVED · 24 MIN AGO</span>
+        <h3>项目目标</h3>
+        <p>在不破坏 dsh-superagent 授权模型的前提下，增加可追踪、可恢复的项目规划与交付视图。</p>
+        <h3>Definition of Done</h3>
+        <ul><li>Ticket 已结束且验收证据完整</li><li>必要测试通过</li><li>Pull Request 已合并或获得明确豁免</li></ul>
+        <h3>Non-goals</h3>
+        <p>本阶段不实现工时统计、复杂人力排期和外部项目管理工具同步。</p>
+      </div>
+    </div>
+    <div class="drawer-footer"><span>Changes create a new immutable version.</span><button class="secondary-button">Propose update</button></div>
+  </section>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
