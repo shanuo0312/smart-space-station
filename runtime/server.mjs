@@ -1,8 +1,7 @@
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, extname, isAbsolute, join, normalize, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { basename, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ExecutorRegistry } from './executors.mjs';
 import { TaskStore } from './task-store.mjs';
@@ -62,8 +61,13 @@ async function createTask(request, response) {
     title:input.prompt.slice(0, 80), prompt:input.prompt, executor:executor.id,
     model:input.model || null, cwd:safeWorkspace(input.cwd), sessionId:input.sessionId || null,
     status:'running', createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(),
-    events:[], stderr:'', result:''
+    events:[], attempts:[], stderr:'', result:''
   };
+  launchTask(task, executor);
+  sendJson(response, 202, publicTask(task));
+}
+
+function launchTask(task, executor) {
   store.save(task); emit('task', publicTask(task));
   const child = registry.run(executor, task, {
     event(event) {
@@ -83,6 +87,28 @@ async function createTask(request, response) {
     }
   });
   running.set(task.id, child);
+}
+
+async function retryTask(request, response, id) {
+  const task = store.get(id);
+  if (!task) return sendJson(response, 404, { error:'Task not found' });
+  if (running.has(id)) return sendJson(response, 409, { error:'Task is already running' });
+  const input = await readJson(request);
+  const executor = registry.choose(input.executor || task.executor || 'auto');
+  if (!executor) return sendJson(response, 409, { error:'No executor is available' });
+  task.attempts ||= [];
+  task.attempts.push({
+    executor:task.executor, sessionId:task.sessionId || null, status:task.status,
+    result:task.result || '', error:task.error || null, startedAt:task.updatedAt
+  });
+  const sameExecutor = executor.id === task.executor;
+  task.executor = executor.id;
+  task.model = input.model || task.model || null;
+  task.sessionId = sameExecutor && input.resume === true ? task.sessionId : null;
+  task.status = 'running'; task.updatedAt = new Date().toISOString();
+  task.events = []; task.stderr = ''; task.result = '';
+  delete task.error; delete task.exitCode; delete task.signal;
+  launchTask(task, executor);
   sendJson(response, 202, publicTask(task));
 }
 
@@ -103,7 +129,7 @@ const server = createServer(async (request, response) => {
     if (request.method !== 'GET') {
       const origin = request.headers.origin;
       if (origin && !origin.match(/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/)) return sendJson(response, 403, { error:'Cross-origin mutation blocked' });
-      if (request.method === 'POST' && url.pathname === '/api/tasks' && !String(request.headers['content-type'] || '').startsWith('application/json')) return sendJson(response, 415, { error:'application/json required' });
+      if (request.method === 'POST' && url.pathname.startsWith('/api/tasks') && !String(request.headers['content-type'] || '').startsWith('application/json')) return sendJson(response, 415, { error:'application/json required' });
     }
     if (request.method === 'GET' && url.pathname === '/api/health') return sendJson(response, 200, { ok:true, runtime:'local', workspace:workspaceRoot, version:'0.2.0' });
     if (request.method === 'GET' && url.pathname === '/api/executors') return sendJson(response, 200, { executors:registry.list().map(({command,...item}) => item) });
@@ -113,6 +139,8 @@ const server = createServer(async (request, response) => {
       response.writeHead(200, { 'content-type':'text/event-stream', 'cache-control':'no-cache', connection:'keep-alive' });
       response.write(`event: ready\ndata: ${JSON.stringify({ ok:true })}\n\n`); clients.add(response); request.on('close', () => clients.delete(response)); return;
     }
+    const retryMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/retry$/);
+    if (request.method === 'POST' && retryMatch) return await retryTask(request, response, retryMatch[1]);
     const cancelMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/cancel$/);
     if (request.method === 'POST' && cancelMatch) {
       const child = running.get(cancelMatch[1]);

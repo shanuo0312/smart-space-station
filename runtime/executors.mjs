@@ -13,6 +13,10 @@ function executableOnPath(name) {
   return null;
 }
 
+export function firstExecutable(candidates) {
+  return candidates.map(executableOnPath).find(Boolean) || null;
+}
+
 function versionOf(command) {
   if (!command) return null;
   const result = spawnSync(command, ['--version'], { encoding: 'utf8', timeout: 3000 });
@@ -76,12 +80,14 @@ export function extractMessage(event) {
 export class ExecutorRegistry {
   constructor() {
     const configuredWorkBuddy = process.env.SSS_WORKBUDDY_COMMAND || 'workbuddy';
+    const configuredCodex = process.env.SSS_CODEX_COMMAND || 'codex';
     const configuredDsh = process.env.SSS_DSH_COMMAND || null;
+    const bundledCodex = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
     const bundledWorkBuddy = '/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/bin/codebuddy';
     const cursorAgent = process.env.SSS_CURSOR_COMMAND || join(homedir(), '.local', 'bin', 'cursor-agent');
     this.executors = new Map([
       ['dsh', { id:'dsh', name:'DeepSeek Harness', command:executableOnPath(configuredDsh), mode:'native-model', description:'保留原生 Harness Session 与模型 Provider。' }],
-      ['codex', { id:'codex', name:'Codex', command:executableOnPath('codex'), mode:'external-agent', description:'通过 codex exec JSONL 管理 Thread 与 Turn。' }],
+      ['codex', { id:'codex', name:'Codex', command:firstExecutable([configuredCodex, bundledCodex]), mode:'external-agent', description:'通过 codex exec JSONL 管理 Thread 与 Turn。' }],
       ['claude', { id:'claude', name:'Claude Code', command:executableOnPath('claude'), mode:'external-agent', description:'通过 stream-json 管理 Claude Session。' }],
       ['workbuddy', { id:'workbuddy', name:'WorkBuddy', command:executableOnPath(configuredWorkBuddy) || executableOnPath(bundledWorkBuddy), mode:'external-agent', description:'通过内置 CodeBuddy CLI 管理 WorkBuddy Session。', env:{ CODEBUDDY_FORCE_LITE_WB_BUNDLE:'1' } }],
       ['cursor', { id:'cursor', name:'Cursor Agent', command:executableOnPath(cursorAgent), mode:'external-agent', description:'通过 Cursor Agent stream-json 管理 Chat Session。' }]

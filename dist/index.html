@@ -178,24 +178,24 @@
       <section class="drawer-section">
         <h3>Execution chain</h3>
         <div class="execution-chain">
-          <div class="chain-node done"><i>1</i><span><b>Trigger</b><small>Project panel · explicit</small></span></div>
+          <div class="chain-node done"><i>1</i><span><b>Trigger</b><small id="chainTrigger">Project panel · explicit</small></span></div>
           <div class="chain-line done"></div>
-          <div class="chain-node done"><i>2</i><span><b>Eval</b><small>accepted · policy v18</small></span></div>
+          <div class="chain-node done"><i>2</i><span><b>Eval</b><small id="chainEval">accepted · policy v18</small></span></div>
           <div class="chain-line done"></div>
-          <div class="chain-node done"><i>3</i><span><b>Mandate</b><small>scope: project-api</small></span></div>
+          <div class="chain-node done"><i>3</i><span><b>Mandate</b><small id="chainMandate">scope: project-api</small></span></div>
           <div class="chain-line active"></div>
-          <div class="chain-node active"><i>4</i><span><b>Ticket</b><small>awaiting review</small></span></div>
+          <div class="chain-node active" id="ticketChainNode"><i>4</i><span><b>Ticket</b><small id="chainTicket">awaiting review</small></span></div>
         </div>
       </section>
       <section class="drawer-section split-info">
-        <div><span>PROJECT</span><strong>Smart Space Station</strong></div>
-        <div><span>MILESTONE</span><strong>MVP · Control plane</strong></div>
-        <div><span>CONTEXT</span><strong>Version 12</strong></div>
-        <div><span>MANDATE</span><strong>Explicit · active</strong></div>
+        <div><span>PROJECT</span><strong id="drawerProject">Smart Space Station</strong></div>
+        <div><span>MILESTONE</span><strong id="drawerMilestone">MVP · Control plane</strong></div>
+        <div><span>CONTEXT</span><strong id="drawerContext">Version 12</strong></div>
+        <div><span>MANDATE</span><strong id="drawerMandate">Explicit · active</strong></div>
       </section>
       <section class="drawer-section">
         <h3>Acceptance criteria</h3>
-        <ul class="criteria-list">
+        <ul class="criteria-list" id="criteriaList">
           <li class="done"><i>✓</i>面板操作必须产生不可变 Trigger</li>
           <li class="done"><i>✓</i>只有 Eval 可以创建 Ticket</li>
           <li class="done"><i>✓</i>重复请求不得重复创建 Binding</li>
@@ -205,7 +205,7 @@
       <section class="drawer-section">
         <div class="drawer-section-head"><h3>Latest report</h3><span>READY · 12 min ago</span></div>
         <blockquote id="drawerReport">实现完成。Project Source 已接入 Engine.receive，测试覆盖显式启动、幂等重放与拒绝分支。PR #42 等待审批。</blockquote>
-        <div class="artifact-row"><span class="artifact-icon">↗</span><div><strong>Pull request #42</strong><small>feat/project-source · 186 lines</small></div><button>Open</button></div>
+        <div class="artifact-row" id="artifactRow"><span class="artifact-icon">↗</span><div><strong>Pull request #42</strong><small>feat/project-source · 186 lines</small></div><button>Open</button></div>
       </section>
       <section class="drawer-section">
         <div class="drawer-section-head"><h3>Timeline</h3><button>Full audit</button></div>
@@ -217,7 +217,7 @@
         </ol>
       </section>
     </div>
-    <div class="drawer-footer"><button class="ghost-button">Stop ticket</button><button class="approve-button drawer-approve">Approve merge</button></div>
+    <div class="drawer-footer"><button class="ghost-button" id="stopTask">Stop ticket</button><button class="approve-button drawer-approve" id="primaryTaskAction">Approve merge</button></div>
   </aside>
 
   <div class="modal-backdrop" id="modalBackdrop"></div>

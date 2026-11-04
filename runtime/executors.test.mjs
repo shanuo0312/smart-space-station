@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeArgs, codexArgs, cursorArgs, workbuddyArgs, ExecutorRegistry, extractMessage } from './executors.mjs';
+import { claudeArgs, codexArgs, cursorArgs, workbuddyArgs, ExecutorRegistry, extractMessage, firstExecutable } from './executors.mjs';
 
 test('Codex starts in a constrained workspace-write sandbox', () => {
   const args = codexArgs({ prompt:'run tests', cwd:'/tmp/project', model:'gpt-test' });
@@ -45,4 +45,8 @@ test('Cursor uses sandbox and auto-review without force mode', () => {
   assert.ok(args.includes('--auto-review'));
   assert.ok(!args.includes('--force'));
   assert.ok(!args.includes('--yolo'));
+});
+
+test('Executable discovery falls back to absolute application paths', () => {
+  assert.equal(firstExecutable(['definitely-not-installed', '/bin/sh']), '/bin/sh');
 });

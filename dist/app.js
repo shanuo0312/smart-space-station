@@ -2,6 +2,7 @@ const state = {
   paused: false,
   filter: 'all',
   boardView: 'board',
+  selectedTaskId: null,
   runtime: { connected:false, executors:[], tasks:[], workspace:null },
   tasks: [
     { id:'P-112', ticket:'PLAN', title:'Project health 规则引擎', desc:'等待依赖 #A-104 完成', column:'ready', priority:'P1', meta:'2 dependencies', people:['R'], progress:0 },
@@ -73,18 +74,49 @@ function renderBoard() {
 function openTask(id) {
   const task = state.tasks.find(t => t.id === id);
   if (!task) return;
+  state.selectedTaskId = id;
   $('#drawerTicket').textContent = `${task.ticket} #${task.id}`;
   $('#drawerTitle').textContent = task.title;
   $('#drawerStage').textContent = task.column === 'needs' ? 'NEEDS PERSON' : task.column.toUpperCase();
   $('#drawerWorker').textContent = task.executor ? `${task.executor}${task.sessionId ? ` · ${task.sessionId.slice(0,8)}` : ''}` : 'worker-A-108';
   $('#drawerTime').textContent = task.runtimeStatus ? task.runtimeStatus.toUpperCase() : 'Active 1h 24m';
-  $('#drawerReport').textContent = task.result || (task.runtimeStatus ? '执行器已接收任务，结构化事件会持续同步到工作台。' : '实现完成。Project Source 已接入 Engine.receive，测试覆盖显式启动、幂等重放与拒绝分支。PR #42 等待审批。');
+  if (task.executor) {
+    $('#chainTrigger').textContent = 'Talk to Router · explicit';
+    $('#chainEval').textContent = `accepted · ${task.executor}`;
+    $('#chainMandate').textContent = 'workspace · local';
+    $('#chainTicket').textContent = (task.runtimeStatus || task.column).replace('_',' ');
+    $('#drawerProject').textContent = 'Smart Space Station';
+    $('#drawerMilestone').textContent = 'Local Runtime';
+    $('#drawerContext').textContent = task.sessionId ? `Session ${task.sessionId.slice(0,8)}` : 'Session not created';
+    $('#drawerMandate').textContent = `${task.executor} · workspace scoped`;
+    const authenticated = task.runtimeStatus !== 'needs_attention';
+    const finished = task.runtimeStatus === 'completed';
+    $('#criteriaList').innerHTML = `<li class="done"><i>✓</i>Trigger 已记录并归入项目</li><li class="done"><i>✓</i>Eval 已选择 ${escapeHtml(task.executor)} Executor</li><li class="${task.sessionId?'done':''}"><i>${task.sessionId?'✓':''}</i>Executor Session 已创建</li><li class="${authenticated?'done':''}"><i>${authenticated?'✓':''}</i>${authenticated?'执行器认证有效':'需要完成执行器登录'}</li><li class="${finished?'done':''}"><i>${finished?'✓':''}</i>任务结果已交付</li>`;
+    $('#drawerReport').textContent = task.result || task.error || task.stderr || '执行器已接收任务，结构化事件会持续同步到工作台。';
+    $('#artifactRow').style.display = 'none';
+    $('#stopTask').style.display = task.runtimeStatus === 'running' ? '' : 'none';
+    const action = $('#primaryTaskAction');
+    const canRetry = ['failed','cancelled','needs_attention'].includes(task.runtimeStatus);
+    action.style.display = canRetry ? '' : 'none';
+    action.textContent = task.executor === 'codex' ? 'Retry task' : 'Retry with Codex';
+    action.dataset.action = 'retry';
+  } else {
+    $('#chainTrigger').textContent = 'Project panel · explicit'; $('#chainEval').textContent = 'accepted · policy v18';
+    $('#chainMandate').textContent = 'scope: project-api'; $('#chainTicket').textContent = 'awaiting review';
+    $('#drawerProject').textContent = 'Smart Space Station'; $('#drawerMilestone').textContent = 'MVP · Control plane';
+    $('#drawerContext').textContent = 'Version 12'; $('#drawerMandate').textContent = 'Explicit · active';
+    $('#criteriaList').innerHTML = '<li class="done"><i>✓</i>面板操作必须产生不可变 Trigger</li><li class="done"><i>✓</i>只有 Eval 可以创建 Ticket</li><li class="done"><i>✓</i>重复请求不得重复创建 Binding</li><li><i></i>获得人工合并批准</li>';
+    $('#drawerReport').textContent = '实现完成。Project Source 已接入 Engine.receive，测试覆盖显式启动、幂等重放与拒绝分支。PR #42 等待审批。';
+    $('#artifactRow').style.display = ''; $('#stopTask').style.display = '';
+    $('#primaryTaskAction').style.display = ''; $('#primaryTaskAction').textContent = 'Approve merge'; $('#primaryTaskAction').dataset.action = 'approve';
+  }
   $('#taskDrawer').classList.add('open');
   $('#taskDrawer').setAttribute('aria-hidden','false');
   $('#drawerBackdrop').classList.add('open');
 }
 
 function closeTask() {
+  state.selectedTaskId = null;
   $('#taskDrawer').classList.remove('open');
   $('#taskDrawer').setAttribute('aria-hidden','true');
   $('#drawerBackdrop').classList.remove('open');
@@ -114,7 +146,7 @@ function runtimeTaskToBoard(task) {
     progress:task.status === 'completed' ? 100 : task.status === 'running' ? 44 : 0,
     alert:['failed','needs_attention'].includes(task.status) ? (task.error || 'Executor failed') : undefined,
     executor:task.executor, sessionId:task.sessionId, runtimeStatus:task.status,
-    result:task.result || task.lastEvent?.message || ''
+    result:task.result || task.lastEvent?.message || '', error:task.error || '', stderr:task.stderr || ''
   };
 }
 
@@ -125,7 +157,46 @@ function upsertRuntimeTask(task) {
   const boardIndex = state.tasks.findIndex(item => item.id === task.id);
   if (boardIndex >= 0) state.tasks[boardIndex] = boardTask; else state.tasks.unshift(boardTask);
   renderBoard();
+  if (state.selectedTaskId === task.id) openTask(task.id);
   if ($('#genericView').classList.contains('active')) renderExecution();
+}
+
+async function retrySelectedTask() {
+  const id = state.selectedTaskId;
+  if (!id) return;
+  const button = $('#primaryTaskAction');
+  button.disabled = true;
+  button.textContent = 'Routing…';
+  try {
+    const response = await fetch(`/api/tasks/${encodeURIComponent(id)}/retry`, {
+      method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ executor:'codex' })
+    });
+    const task = await response.json();
+    if (!response.ok) throw new Error(task.error || 'Unable to retry task');
+    upsertRuntimeTask(task);
+    addActivity(`Ticket ${task.id} rerouted`, 'Codex Executor accepted the task', 'green');
+    showToast('已改派给 Codex', '保留原 Ticket 与历史尝试，开始新的 Codex 执行。');
+  } catch (error) {
+    showToast('改派失败', error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function stopSelectedTask() {
+  const id = state.selectedTaskId;
+  if (!id) return;
+  try {
+    const response = await fetch(`/api/tasks/${encodeURIComponent(id)}/cancel`, {
+      method:'POST', headers:{'content-type':'application/json'}, body:'{}'
+    });
+    const task = await response.json();
+    if (!response.ok) throw new Error(task.error || 'Unable to stop task');
+    upsertRuntimeTask(task);
+    showToast('任务已停止', `Ticket ${id} 已取消。`);
+  } catch (error) {
+    showToast('停止失败', error.message);
+  }
 }
 
 async function dispatchCommand() {
@@ -220,7 +291,7 @@ async function connectRuntime() {
     chip.classList.add('connected'); chip.querySelector('b').textContent = 'Local Runtime';
     hint.textContent = `${executors.executors.filter(item=>item.available).length} executors ready · ${health.workspace}`;
     const select = $('#executorSelect');
-    select.innerHTML = '<option value="auto">Auto route</option>' + executors.executors.map(item => `<option value="${item.id}" ${item.available?'':'disabled'}>${escapeHtml(item.name)}${item.available?'':' · offline'}</option>`).join('');
+    select.innerHTML = '<option value="auto">Auto route</option>' + executors.executors.map(item => `<option value="${item.id}" ${item.available?'':'disabled'}>${escapeHtml(item.id === 'dsh' ? 'DeepSeek Harness (dsh)' : item.name)}${item.available?'':' · offline'}</option>`).join('');
     tasks.tasks.forEach(upsertRuntimeTask);
     const events = new EventSource('/api/events');
     events.addEventListener('task', event => upsertRuntimeTask(JSON.parse(event.data)));
@@ -281,7 +352,9 @@ function init() {
   const closeContext = () => { $('#contextModal').classList.remove('open'); $('#modalBackdrop').classList.remove('open'); $('#contextModal').setAttribute('aria-hidden','true'); };
   $('#closeContext').addEventListener('click', closeContext); $('#modalBackdrop').addEventListener('click', closeContext);
   $('#closeDrawer').addEventListener('click', closeTask); $('#drawerBackdrop').addEventListener('click', closeTask);
-  $$('.approve-button').forEach(button => button.addEventListener('click', approveAttention));
+  $$('.attention-card .approve-button').forEach(button => button.addEventListener('click', approveAttention));
+  $('#primaryTaskAction').addEventListener('click', event => event.currentTarget.dataset.action === 'retry' ? retrySelectedTask() : approveAttention());
+  $('#stopTask').addEventListener('click', stopSelectedTask);
   $('.answer-button').addEventListener('click', () => { showToast('Question opened', '回答会作为 Input 送达 Ticket #A-109。'); openTask('A-109'); });
   $('#mobileMenu').addEventListener('click', () => $('.sidebar').classList.toggle('open'));
   $$('[data-view-jump]').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.viewJump)));
