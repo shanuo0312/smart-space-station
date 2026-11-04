@@ -34,6 +34,13 @@ const runtimeOrigin = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? '' 
 const runtimeUrl = path => `${runtimeOrigin}${path}`;
 const runtimeFetch = (path, options) => fetch(runtimeUrl(path), options);
 
+async function runtimeProbe(path) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3000);
+  try { return await runtimeFetch(path, { signal:controller.signal }); }
+  finally { clearTimeout(timeout); }
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[ch]));
 }
@@ -287,7 +294,7 @@ async function connectRuntime() {
   const chip = $('#runtimeChip');
   const hint = $('#routingHint');
   try {
-    const [healthResponse, executorsResponse, tasksResponse] = await Promise.all([runtimeFetch('/api/health'), runtimeFetch('/api/executors'), runtimeFetch('/api/tasks')]);
+    const [healthResponse, executorsResponse, tasksResponse] = await Promise.all([runtimeProbe('/api/health'), runtimeProbe('/api/executors'), runtimeProbe('/api/tasks')]);
     if (![healthResponse, executorsResponse, tasksResponse].every(response => response.ok)) throw new Error('Runtime API unavailable');
     const [health, executors, tasks] = await Promise.all([healthResponse.json(), executorsResponse.json(), tasksResponse.json()]);
     state.runtime = { connected:true, workspace:health.workspace, executors:executors.executors, tasks:tasks.tasks };
@@ -302,7 +309,7 @@ async function connectRuntime() {
   } catch {
     state.runtime.connected = false;
     chip.classList.remove('connected'); chip.querySelector('b').textContent = 'Preview mode';
-    hint.textContent = 'Runtime offline · tasks become drafts';
+    hint.textContent = runtimeOrigin ? '浏览器未放行本机访问 · 点击顶部 Preview mode 打开本地工作台' : 'Runtime offline · run npm start';
   }
 }
 
@@ -360,6 +367,7 @@ function init() {
   $('#stopTask').addEventListener('click', stopSelectedTask);
   $('.answer-button').addEventListener('click', () => { showToast('Question opened', '回答会作为 Input 送达 Ticket #A-109。'); openTask('A-109'); });
   $('#mobileMenu').addEventListener('click', () => $('.sidebar').classList.toggle('open'));
+  $('#runtimeChip').addEventListener('click', () => { if (!state.runtime.connected && runtimeOrigin) location.href = 'http://127.0.0.1:4317'; });
   $$('[data-view-jump]').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.viewJump)));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeTask(); closeContext(); } if (e.key === '/' && !/input|textarea/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#commandInput').focus(); } });
   setTimeout(() => showToast('Router online', '4 Sources connected · Policy v18 · Context v12'), 700);
