@@ -56,7 +56,7 @@
         <div class="top-actions">
           <button class="icon-button" id="searchButton" aria-label="搜索">⌕</button>
           <button class="icon-button notification-button" aria-label="通知">♢<b>3</b></button>
-          <button class="system-chip"><span></span>Router online</button>
+          <button class="system-chip" id="runtimeChip"><span></span><b>Runtime checking</b></button>
         </div>
       </header>
 
@@ -103,7 +103,10 @@
               <div>
                 <button title="附加上下文">＋</button>
                 <button title="指定来源">⌁</button>
-                <span class="routing-hint">Auto-route · Observe</span>
+                <label class="executor-picker">Executor
+                  <select id="executorSelect" aria-label="选择执行器"><option value="auto">Auto route</option></select>
+                </label>
+                <span class="routing-hint" id="routingHint">Checking local runtime…</span>
               </div>
               <button class="send-button" id="sendCommand">Dispatch <span>↗</span></button>
             </div>
@@ -171,7 +174,7 @@
       <button id="closeDrawer" aria-label="关闭">×</button>
     </div>
     <div class="drawer-body">
-      <div class="drawer-status-row"><span class="stage-badge" id="drawerStage">NEEDS REVIEW</span><span class="worker-badge">worker-A-108</span><time>Active 1h 24m</time></div>
+      <div class="drawer-status-row"><span class="stage-badge" id="drawerStage">NEEDS REVIEW</span><span class="worker-badge" id="drawerWorker">worker-A-108</span><time id="drawerTime">Active 1h 24m</time></div>
       <section class="drawer-section">
         <h3>Execution chain</h3>
         <div class="execution-chain">
@@ -201,7 +204,7 @@
       </section>
       <section class="drawer-section">
         <div class="drawer-section-head"><h3>Latest report</h3><span>READY · 12 min ago</span></div>
-        <blockquote>实现完成。Project Source 已接入 Engine.receive，测试覆盖显式启动、幂等重放与拒绝分支。PR #42 等待审批。</blockquote>
+        <blockquote id="drawerReport">实现完成。Project Source 已接入 Engine.receive，测试覆盖显式启动、幂等重放与拒绝分支。PR #42 等待审批。</blockquote>
         <div class="artifact-row"><span class="artifact-icon">↗</span><div><strong>Pull request #42</strong><small>feat/project-source · 186 lines</small></div><button>Open</button></div>
       </section>
       <section class="drawer-section">

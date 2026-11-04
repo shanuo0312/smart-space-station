@@ -1,0 +1,10 @@
+{
+  "name": "smart-space-station-workbench",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node runtime/server.mjs --workspace ..",
+    "test": "node --test runtime/*.test.mjs",
+    "check": "node --check dist/app.js && node --check runtime/server.mjs && node --test runtime/*.test.mjs"
+  }
+}

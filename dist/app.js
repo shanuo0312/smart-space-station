@@ -2,6 +2,7 @@ const state = {
   paused: false,
   filter: 'all',
   boardView: 'board',
+  runtime: { connected:false, executors:[], tasks:[], workspace:null },
   tasks: [
     { id:'P-112', ticket:'PLAN', title:'Project health 规则引擎', desc:'等待依赖 #A-104 完成', column:'ready', priority:'P1', meta:'2 dependencies', people:['R'], progress:0 },
     { id:'P-117', ticket:'PLAN', title:'项目摘要生成策略', desc:'事实骨架 + 模型文字压缩', column:'ready', priority:'P2', meta:'Context v12', people:['R'], progress:0 },
@@ -44,7 +45,7 @@ function taskCard(task) {
       ${task.alert ? `<div class="task-alert">${escapeHtml(task.alert)}</div>` : ''}
       ${task.column === 'done' ? '<span class="task-done-mark">✓</span>' : ''}
       <div class="task-meta">
-        <span>${escapeHtml(task.meta)}</span>
+        <span>${escapeHtml(task.meta)}${task.executor ? ` · ${escapeHtml(task.executor)}` : ''}</span>
         <span class="task-assignees">${task.people.map(p=>`<i>${p}</i>`).join('')}</span>
       </div>
       ${task.progress && task.column !== 'done' ? `<div class="task-progress"><i style="width:${task.progress}%"></i></div>` : ''}
@@ -75,6 +76,9 @@ function openTask(id) {
   $('#drawerTicket').textContent = `${task.ticket} #${task.id}`;
   $('#drawerTitle').textContent = task.title;
   $('#drawerStage').textContent = task.column === 'needs' ? 'NEEDS PERSON' : task.column.toUpperCase();
+  $('#drawerWorker').textContent = task.executor ? `${task.executor}${task.sessionId ? ` · ${task.sessionId.slice(0,8)}` : ''}` : 'worker-A-108';
+  $('#drawerTime').textContent = task.runtimeStatus ? task.runtimeStatus.toUpperCase() : 'Active 1h 24m';
+  $('#drawerReport').textContent = task.result || (task.runtimeStatus ? '执行器已接收任务，结构化事件会持续同步到工作台。' : '实现完成。Project Source 已接入 Engine.receive，测试覆盖显式启动、幂等重放与拒绝分支。PR #42 等待审批。');
   $('#taskDrawer').classList.add('open');
   $('#taskDrawer').setAttribute('aria-hidden','false');
   $('#drawerBackdrop').classList.add('open');
@@ -100,18 +104,56 @@ function addActivity(title, text, color='blue') {
   $('#activityList').prepend(li);
 }
 
-function dispatchCommand() {
+function runtimeTaskToBoard(task) {
+  const statusColumn = { running:'working', completed:'done', failed:'needs', cancelled:'needs', needs_attention:'needs' };
+  return {
+    id:task.id, ticket:'TICKET', title:task.title, desc:`本地 ${task.executor} Executor`,
+    column:statusColumn[task.status] || 'authorized', priority:'P1',
+    meta:task.status === 'running' ? 'Live · local runtime' : `${task.status} · ${new Date(task.updatedAt).toLocaleTimeString()}`,
+    people:[task.executor === 'codex' ? 'C' : task.executor === 'claude' ? 'A' : task.executor === 'cursor' ? 'U' : 'W'],
+    progress:task.status === 'completed' ? 100 : task.status === 'running' ? 44 : 0,
+    alert:['failed','needs_attention'].includes(task.status) ? (task.error || 'Executor failed') : undefined,
+    executor:task.executor, sessionId:task.sessionId, runtimeStatus:task.status,
+    result:task.result || task.lastEvent?.message || ''
+  };
+}
+
+function upsertRuntimeTask(task) {
+  const runtimeIndex = state.runtime.tasks.findIndex(item => item.id === task.id);
+  if (runtimeIndex >= 0) state.runtime.tasks[runtimeIndex] = task; else state.runtime.tasks.unshift(task);
+  const boardTask = runtimeTaskToBoard(task);
+  const boardIndex = state.tasks.findIndex(item => item.id === task.id);
+  if (boardIndex >= 0) state.tasks[boardIndex] = boardTask; else state.tasks.unshift(boardTask);
+  renderBoard();
+  if ($('#genericView').classList.contains('active')) renderExecution();
+}
+
+async function dispatchCommand() {
   const input = $('#commandInput');
   const value = input.value.trim();
   if (!value) { input.focus(); return; }
+  if (state.runtime.connected) {
+    const button = $('#sendCommand');
+    button.disabled = true; button.textContent = 'Routing…';
+    try {
+      const response = await fetch('/api/tasks', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ prompt:value, executor:$('#executorSelect').value }) });
+      const task = await response.json();
+      if (!response.ok) throw new Error(task.error || 'Unable to create task');
+      input.value = ''; input.style.height = 'auto'; upsertRuntimeTask(task);
+      addActivity(`Ticket ${task.id} started`, `${task.executor} Executor accepted the Assignment`, 'green');
+      showToast('真实任务已启动', `${task.executor} 正在 ${task.cwd || '项目目录'} 中执行。`);
+    } catch (error) { showToast('任务启动失败', error.message); }
+    finally { button.disabled = false; button.innerHTML = 'Dispatch <span>↗</span>'; }
+    return;
+  }
   const suffix = String(118 + state.tasks.length).padStart(3,'0');
-  const item = { id:`P-${suffix}`, ticket:'PLAN', title:value.slice(0,34), desc:'从 Router 命令创建 · 等待 Eval', column:'ready', priority:'P1', meta:'New · explicit trigger', people:['R'], progress:0 };
+  const item = { id:`P-${suffix}`, ticket:'PLAN', title:value.slice(0,34), desc:'Runtime 未连接，仅保存为待执行草稿', column:'ready', priority:'P1', meta:'Draft · local runtime required', people:['R'], progress:0 };
   state.tasks.unshift(item);
   input.value = '';
   input.style.height = 'auto';
   renderBoard();
   addActivity(`Plan Item ${item.id} created`, 'Project Source emitted explicit Trigger', 'violet');
-  showToast('Router 已接收', '已创建 Plan Item，并提交给 Eval 判断授权范围。');
+  showToast('已保存为草稿', '运行 npm start 连接本地 Runtime 后才能调用 Codex 或 Claude Code。');
 }
 
 function pageIntro(kicker, title, text) {
@@ -135,7 +177,28 @@ function renderPortfolio() {
     <div class="portfolio-table"><div class="portfolio-row header"><span>PROJECT</span><span>HEALTH</span><span>PROGRESS</span><span>OPEN TICKETS</span><span>NEEDS YOU</span></div>${rows.map(r=>`<div class="portfolio-row"><div class="portfolio-project"><i>${r[0]}</i><span><strong>${r[1]}</strong><small>Updated moments ago</small></span></div><span>${r[2]}</span><span>${r[3]}</span><span>${r[4]}</span><span>${r[5]}</span></div>`).join('')}</div>`;
 }
 
+function renderExecution() {
+  const runtime = state.runtime;
+  const executorCards = (runtime.executors.length ? runtime.executors : [
+    {id:'dsh',name:'DeepSeek Harness',available:false,mode:'native-model',description:'原生模型执行器'},
+    {id:'codex',name:'Codex',available:false,mode:'external-agent',description:'Codex Thread 与 Turn'},
+    {id:'claude',name:'Claude Code',available:false,mode:'external-agent',description:'Claude Session'},
+    {id:'workbuddy',name:'WorkBuddy',available:false,mode:'external-agent',description:'本地或 Open API 执行器'},
+    {id:'cursor',name:'Cursor Agent',available:false,mode:'external-agent',description:'Cursor Chat Session'}
+  ]).map(executor => `<article class="executor-card">
+    <div class="executor-card-head"><h3>${escapeHtml(executor.name)}</h3><span class="executor-state ${executor.available?'ready':''}">${executor.available?'Detected':'Offline'}</span></div>
+    <p>${escapeHtml(executor.description || '')}</p>
+    <div class="executor-meta"><span>${escapeHtml(executor.mode)}</span><span>${escapeHtml(executor.version || 'not detected')}</span></div>
+  </article>`).join('');
+  const taskRows = runtime.tasks.length ? runtime.tasks.map(task => `<div class="runtime-task-row"><strong>${escapeHtml(task.title)}</strong><span>${escapeHtml(task.executor)}</span><span>${escapeHtml(task.status)}</span><span>${task.sessionId ? escapeHtml(task.sessionId.slice(0,8)) : 'starting'}</span></div>`).join('') : '<div class="runtime-task-row"><span>No local runtime tasks yet</span><span>—</span><span>—</span><span>—</span></div>';
+  $('#genericView').innerHTML = `${pageIntro('EXECUTOR REGISTRY','Execution','保留 Harness 模型模式，同时把 Codex、Claude Code、WorkBuddy 和 Cursor 作为一级执行器。')}
+    <div class="runtime-banner"><div><strong>${runtime.connected?'Local Runtime connected':'Local Runtime required'}</strong><span>${runtime.connected ? `Workspace · ${escapeHtml(runtime.workspace)}` : '托管页面不会直接访问你的 Mac；在本地启动工作台后即可执行真实任务。'}</span></div><code>cd workbench && npm start</code></div>
+    <div class="executor-grid">${executorCards}</div>
+    <div class="runtime-task-list">${taskRows}</div>`;
+}
+
 function renderGeneric(view) {
+  if (view === 'execution') { renderExecution(); return; }
   const copy = {
     source:['SOURCE OPERATIONS','Sources','连接 GitHub、飞书和 Project Panel，检查读取位置、配置和健康度。'],
     trigger:['EVENT INTAKE','Triggers','查看 Thread、不可变 Trigger、Subscription 和 Project 归属。'],
@@ -144,6 +207,29 @@ function renderGeneric(view) {
     settings:['SYSTEM CONTROL','Settings','配置 Source、Eval、Execution、Project defaults、Prompts 与 Deployment。']
   }[view];
   $('#genericView').innerHTML = `${pageIntro(copy[0],copy[1],copy[2])}<div class="placeholder-panel"><h2>${copy[1]} surface is connected</h2><p>这版 MVP 重点实现项目驾驶舱。该页面保留在信息架构中，下一阶段会接入 dsh-superagent Management API 的真实数据。</p></div>`;
+}
+
+async function connectRuntime() {
+  const chip = $('#runtimeChip');
+  const hint = $('#routingHint');
+  try {
+    const [healthResponse, executorsResponse, tasksResponse] = await Promise.all([fetch('/api/health'), fetch('/api/executors'), fetch('/api/tasks')]);
+    if (![healthResponse, executorsResponse, tasksResponse].every(response => response.ok)) throw new Error('Runtime API unavailable');
+    const [health, executors, tasks] = await Promise.all([healthResponse.json(), executorsResponse.json(), tasksResponse.json()]);
+    state.runtime = { connected:true, workspace:health.workspace, executors:executors.executors, tasks:tasks.tasks };
+    chip.classList.add('connected'); chip.querySelector('b').textContent = 'Local Runtime';
+    hint.textContent = `${executors.executors.filter(item=>item.available).length} executors ready · ${health.workspace}`;
+    const select = $('#executorSelect');
+    select.innerHTML = '<option value="auto">Auto route</option>' + executors.executors.map(item => `<option value="${item.id}" ${item.available?'':'disabled'}>${escapeHtml(item.name)}${item.available?'':' · offline'}</option>`).join('');
+    tasks.tasks.forEach(upsertRuntimeTask);
+    const events = new EventSource('/api/events');
+    events.addEventListener('task', event => upsertRuntimeTask(JSON.parse(event.data)));
+    events.onerror = () => { hint.textContent = 'Runtime event stream reconnecting…'; };
+  } catch {
+    state.runtime.connected = false;
+    chip.classList.remove('connected'); chip.querySelector('b').textContent = 'Preview mode';
+    hint.textContent = 'Runtime offline · tasks become drafts';
+  }
 }
 
 function switchView(view) {
@@ -201,6 +287,7 @@ function init() {
   $$('[data-view-jump]').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.viewJump)));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeTask(); closeContext(); } if (e.key === '/' && !/input|textarea/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#commandInput').focus(); } });
   setTimeout(() => showToast('Router online', '4 Sources connected · Policy v18 · Context v12'), 700);
+  connectRuntime();
 }
 
 init();
