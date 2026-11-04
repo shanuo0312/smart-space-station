@@ -18,6 +18,11 @@ const registry = new ExecutorRegistry();
 const store = new TaskStore(statePath);
 const running = new Map();
 const clients = new Set();
+const hostedOrigin = process.env.SSS_HOSTED_ORIGIN || 'https://smart-space-station-workbench.shanuo.chatgpt.site';
+
+function allowedOrigin(origin) {
+  return !origin || origin === hostedOrigin || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
+}
 
 function sendJson(response, status, body) {
   response.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store' });
@@ -126,9 +131,23 @@ const server = createServer(async (request, response) => {
   try {
     const host = request.headers.host || '';
     if (!host.match(/^(127\.0\.0\.1|localhost)(:\d+)?$/)) return sendJson(response, 403, { error:'Local Host header required' });
+    const origin = request.headers.origin;
+    if (!allowedOrigin(origin)) return sendJson(response, 403, { error:'Cross-origin request blocked' });
+    if (origin) {
+      response.setHeader('access-control-allow-origin', origin);
+      response.setHeader('vary', 'Origin');
+      response.setHeader('access-control-allow-private-network', 'true');
+    }
+    if (request.method === 'OPTIONS') {
+      response.writeHead(204, {
+        'access-control-allow-methods':'GET, POST, OPTIONS',
+        'access-control-allow-headers':'content-type',
+        'access-control-max-age':'600'
+      });
+      response.end();
+      return;
+    }
     if (request.method !== 'GET') {
-      const origin = request.headers.origin;
-      if (origin && !origin.match(/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/)) return sendJson(response, 403, { error:'Cross-origin mutation blocked' });
       if (request.method === 'POST' && url.pathname.startsWith('/api/tasks') && !String(request.headers['content-type'] || '').startsWith('application/json')) return sendJson(response, 415, { error:'application/json required' });
     }
     if (request.method === 'GET' && url.pathname === '/api/health') return sendJson(response, 200, { ok:true, runtime:'local', workspace:workspaceRoot, version:'0.2.0' });

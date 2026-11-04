@@ -30,6 +30,9 @@ const columnConfig = [
 
 const $ = (selector, root=document) => root.querySelector(selector);
 const $$ = (selector, root=document) => [...root.querySelectorAll(selector)];
+const runtimeOrigin = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? '' : 'http://127.0.0.1:4317';
+const runtimeUrl = path => `${runtimeOrigin}${path}`;
+const runtimeFetch = (path, options) => fetch(runtimeUrl(path), options);
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[ch]));
@@ -168,7 +171,7 @@ async function retrySelectedTask() {
   button.disabled = true;
   button.textContent = 'Routing…';
   try {
-    const response = await fetch(`/api/tasks/${encodeURIComponent(id)}/retry`, {
+    const response = await runtimeFetch(`/api/tasks/${encodeURIComponent(id)}/retry`, {
       method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ executor:'codex' })
     });
     const task = await response.json();
@@ -187,7 +190,7 @@ async function stopSelectedTask() {
   const id = state.selectedTaskId;
   if (!id) return;
   try {
-    const response = await fetch(`/api/tasks/${encodeURIComponent(id)}/cancel`, {
+    const response = await runtimeFetch(`/api/tasks/${encodeURIComponent(id)}/cancel`, {
       method:'POST', headers:{'content-type':'application/json'}, body:'{}'
     });
     const task = await response.json();
@@ -207,7 +210,7 @@ async function dispatchCommand() {
     const button = $('#sendCommand');
     button.disabled = true; button.textContent = 'Routing…';
     try {
-      const response = await fetch('/api/tasks', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ prompt:value, executor:$('#executorSelect').value }) });
+      const response = await runtimeFetch('/api/tasks', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ prompt:value, executor:$('#executorSelect').value }) });
       const task = await response.json();
       if (!response.ok) throw new Error(task.error || 'Unable to create task');
       input.value = ''; input.style.height = 'auto'; upsertRuntimeTask(task);
@@ -284,7 +287,7 @@ async function connectRuntime() {
   const chip = $('#runtimeChip');
   const hint = $('#routingHint');
   try {
-    const [healthResponse, executorsResponse, tasksResponse] = await Promise.all([fetch('/api/health'), fetch('/api/executors'), fetch('/api/tasks')]);
+    const [healthResponse, executorsResponse, tasksResponse] = await Promise.all([runtimeFetch('/api/health'), runtimeFetch('/api/executors'), runtimeFetch('/api/tasks')]);
     if (![healthResponse, executorsResponse, tasksResponse].every(response => response.ok)) throw new Error('Runtime API unavailable');
     const [health, executors, tasks] = await Promise.all([healthResponse.json(), executorsResponse.json(), tasksResponse.json()]);
     state.runtime = { connected:true, workspace:health.workspace, executors:executors.executors, tasks:tasks.tasks };
@@ -293,7 +296,7 @@ async function connectRuntime() {
     const select = $('#executorSelect');
     select.innerHTML = '<option value="auto">Auto route</option>' + executors.executors.map(item => `<option value="${item.id}" ${item.available?'':'disabled'}>${escapeHtml(item.id === 'dsh' ? 'DeepSeek Harness (dsh)' : item.name)}${item.available?'':' · offline'}</option>`).join('');
     tasks.tasks.forEach(upsertRuntimeTask);
-    const events = new EventSource('/api/events');
+    const events = new EventSource(runtimeUrl('/api/events'));
     events.addEventListener('task', event => upsertRuntimeTask(JSON.parse(event.data)));
     events.onerror = () => { hint.textContent = 'Runtime event stream reconnecting…'; };
   } catch {
