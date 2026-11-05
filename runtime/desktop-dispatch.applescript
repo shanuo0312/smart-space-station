@@ -40,7 +40,9 @@ end findEditableElement
 end using terms from
 
 set desktopTarget to system attribute "SSS_DESKTOP_TARGET"
-set taskPrompt to system attribute "SSS_DESKTOP_PROMPT"
+set promptFilePath to system attribute "SSS_DESKTOP_PROMPT_FILE"
+set taskPrompt to read POSIX file promptFilePath as «class utf8»
+set codexThreadId to system attribute "SSS_CODEX_THREAD_ID"
 
 if desktopTarget is "codex" then
   set appName to "ChatGPT"
@@ -57,8 +59,9 @@ tell application "System Events"
   tell process appName
     set frontmost to true
     if desktopTarget is "codex" then
-      keystroke "n" using command down
-      delay 1
+      if codexThreadId is "" then error "Codex project thread was not selected"
+      do shell script "/usr/bin/open " & quoted form of ("codex://threads/" & codexThreadId)
+      delay 1.5
       set oldClipboard to the clipboard
       set the clipboard to taskPrompt
       keystroke "v" using command down

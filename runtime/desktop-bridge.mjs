@@ -1,7 +1,11 @@
 import { existsSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
+import { CodexThreadRouter } from './codex-thread-router.mjs';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const dispatchScript = fileURLToPath(new URL('./desktop-dispatch.applescript', import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -30,7 +34,10 @@ export function accessibilityEnabled() {
 export function desktopApp(id) { return DESKTOP_APPS[id] || null; }
 
 export class DesktopBridge {
-  constructor() { this.tail = Promise.resolve(); }
+  constructor({ projectPath }={}) {
+    this.tail = Promise.resolve();
+    this.codexRouter = new CodexThreadRouter({ projectPath });
+  }
 
   status(id) {
     const app = desktopApp(id);
@@ -51,12 +58,19 @@ export class DesktopBridge {
   async dispatch(id, task) {
     const app = this.status(id);
     if (!app?.installed) throw new Error(`${id} desktop app is not installed`);
+    const route = id === 'codex' ? this.codexRouter.route(task) : null;
     const prompt = `[Smart Space Station · ${task.id}]\n${task.prompt}`.slice(0, 100_000);
     let stdout = '';
+    const promptDirectory = await mkdtemp(join(tmpdir(), 'smart-space-station-'));
+    const promptPath = join(promptDirectory, 'prompt.txt');
     try {
+      await writeFile(promptPath, prompt, 'utf8');
       ({ stdout } = await execFileAsync('osascript', [dispatchScript], {
         encoding:'utf8', timeout:20_000, maxBuffer:1024 * 1024,
-        env:{ ...process.env, SSS_DESKTOP_TARGET:id, SSS_DESKTOP_PROMPT:prompt }
+        env:{
+          ...process.env, SSS_DESKTOP_TARGET:id, SSS_DESKTOP_PROMPT_FILE:promptPath,
+          SSS_CODEX_THREAD_ID:route?.threadId || '', SSS_CODEX_THREAD_TITLE:route?.threadTitle || ''
+        }
       }));
     } catch (cause) {
       const timedOut = cause?.code === 'ETIMEDOUT' || cause?.killed;
@@ -64,10 +78,13 @@ export class DesktopBridge {
       const error = new Error(message);
       if (/assistive|accessibility|not authorized|不允许辅助|辅助功能/i.test(message)) error.code = 'ACCESSIBILITY_REQUIRED';
       throw error;
+    } finally {
+      await rm(promptDirectory, { recursive:true, force:true });
     }
     return {
       app:id, bundleId:app.bundleId, appName:app.appName,
-      dispatchedAt:new Date().toISOString(), transport:'macos-accessibility', receipt:stdout.trim()
+      dispatchedAt:new Date().toISOString(), transport:'macos-accessibility', receipt:stdout.trim(),
+      ...(route ? { route } : {})
     };
   }
 

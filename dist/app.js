@@ -92,20 +92,21 @@ function openTask(id) {
   $('#drawerTime').textContent = task.runtimeStatus ? task.runtimeStatus.toUpperCase() : 'Active 1h 24m';
   if (task.executor) {
     const desktopMode = task.desktop || ['desktop_queued','desktop_active'].includes(task.runtimeStatus);
+    const codexRoute = task.desktop?.route;
     const permissionRequired = Boolean(task.desktop?.permissionRequired);
     const desktopDispatched = ['desktop_active','completed'].includes(task.runtimeStatus) && desktopMode;
     $('#chainTrigger').textContent = 'Talk to Router · explicit';
     $('#chainEval').textContent = `accepted · ${task.executor}${desktopMode ? ' desktop' : ''}`;
-    $('#chainMandate').textContent = desktopMode ? 'desktop app · visible' : 'workspace · local';
+    $('#chainMandate').textContent = codexRoute ? `${codexRoute.project} · ${codexRoute.threadTitle}` : desktopMode ? 'desktop app · visible' : 'workspace · local';
     $('#chainTicket').textContent = (task.runtimeStatus || task.column).replace('_',' ');
     $('#drawerProject').textContent = 'Smart Space Station';
     $('#drawerMilestone').textContent = 'Local Runtime';
-    $('#drawerContext').textContent = desktopMode ? `Ticket binding ${task.id}` : (task.sessionId ? `Session ${task.sessionId.slice(0,8)}` : 'Session not created');
-    $('#drawerMandate').textContent = `${task.executor} · ${desktopMode ? 'desktop UI only' : 'workspace scoped'}`;
+    $('#drawerContext').textContent = codexRoute ? `Session ${codexRoute.threadId.slice(0,8)} · ${codexRoute.threadTitle}` : desktopMode ? `Ticket binding ${task.id}` : (task.sessionId ? `Session ${task.sessionId.slice(0,8)}` : 'Session not created');
+    $('#drawerMandate').textContent = codexRoute ? `${codexRoute.fallback ? '000 fallback' : 'semantic route'} · desktop UI` : `${task.executor} · ${desktopMode ? 'desktop UI only' : 'workspace scoped'}`;
     const authenticated = task.runtimeStatus !== 'needs_attention';
     const finished = task.runtimeStatus === 'completed';
     $('#criteriaList').innerHTML = desktopMode
-      ? `<li class="done"><i>✓</i>Trigger 已记录并归入项目</li><li class="done"><i>✓</i>Eval 已选择 ${escapeHtml(task.executor)} Desktop</li><li class="${permissionRequired?'':'done'}"><i>${permissionRequired?'':'✓'}</i>${permissionRequired?'需要授予 macOS 辅助功能权限':'Desktop Bridge 权限有效'}</li><li class="${desktopDispatched?'done':''}"><i>${desktopDispatched?'✓':''}</i>桌面端可见任务已创建</li><li class="${finished?'done':''}"><i>${finished?'✓':''}</i>任务已确认完成</li>`
+      ? `<li class="done"><i>✓</i>Trigger 已记录并归入项目</li><li class="done"><i>✓</i>Eval 已选择 ${escapeHtml(task.executor)} Desktop</li>${task.executor === 'codex' ? `<li class="${codexRoute?'done':''}"><i>${codexRoute?'✓':''}</i>${codexRoute ? `已路由到 ${escapeHtml(codexRoute.project)} / ${escapeHtml(codexRoute.threadTitle)}` : '正在匹配项目线程'}</li>` : ''}<li class="${permissionRequired?'':'done'}"><i>${permissionRequired?'':'✓'}</i>${permissionRequired?'需要授予 macOS 辅助功能权限':'Desktop Bridge 权限有效'}</li><li class="${desktopDispatched?'done':''}"><i>${desktopDispatched?'✓':''}</i>桌面端可见任务已创建</li><li class="${finished?'done':''}"><i>${finished?'✓':''}</i>任务已确认完成</li>`
       : `<li class="done"><i>✓</i>Trigger 已记录并归入项目</li><li class="done"><i>✓</i>Eval 已选择 ${escapeHtml(task.executor)} Executor</li><li class="${task.sessionId?'done':''}"><i>${task.sessionId?'✓':''}</i>Executor Session 已创建</li><li class="${authenticated?'done':''}"><i>${authenticated?'✓':''}</i>${authenticated?'执行器认证有效':'需要完成执行器登录'}</li><li class="${finished?'done':''}"><i>${finished?'✓':''}</i>任务结果已交付</li>`;
     $('#drawerReport').textContent = task.result || task.error || task.stderr || '执行器已接收任务，结构化事件会持续同步到工作台。';
     $('#artifactRow').style.display = 'none';
@@ -306,7 +307,7 @@ function renderExecution() {
     <p>${escapeHtml(executor.description || '')}</p>
     <div class="executor-meta"><span>${escapeHtml(executor.mode)}</span><span>${escapeHtml(executor.version || 'not detected')}</span></div>
   </article>`).join('');
-  const taskRows = runtime.tasks.length ? runtime.tasks.map(task => `<div class="runtime-task-row"><strong>${escapeHtml(task.title)}</strong><span>${escapeHtml(task.executor)}</span><span>${escapeHtml(task.status)}</span><span>${task.sessionId ? escapeHtml(task.sessionId.slice(0,8)) : 'starting'}</span></div>`).join('') : '<div class="runtime-task-row"><span>No local runtime tasks yet</span><span>—</span><span>—</span><span>—</span></div>';
+  const taskRows = runtime.tasks.length ? runtime.tasks.map(task => `<div class="runtime-task-row"><strong>${escapeHtml(task.title)}</strong><span>${escapeHtml(task.executor)}</span><span>${escapeHtml(task.status)}</span><span>${task.desktop?.route ? escapeHtml(task.desktop.route.threadTitle) : task.sessionId ? escapeHtml(task.sessionId.slice(0,8)) : 'starting'}</span></div>`).join('') : '<div class="runtime-task-row"><span>No local runtime tasks yet</span><span>—</span><span>—</span><span>—</span></div>';
   $('#genericView').innerHTML = `${pageIntro('EXECUTOR REGISTRY','Execution','Codex 与 WorkBuddy 通过桌面端执行；Claude Code、Cursor 与 Harness 保留各自执行路径。')}
     <div class="runtime-banner"><div><strong>${runtime.connected?'Local Runtime connected':'Local Runtime required'}</strong><span>${runtime.connected ? `Workspace · ${escapeHtml(runtime.workspace)}` : '托管页面不会直接访问你的 Mac；在本地启动工作台后即可执行真实任务。'}</span></div><code>cd workbench && npm start</code></div>
     <div class="executor-grid">${executorCards}</div>

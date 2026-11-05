@@ -12,7 +12,7 @@ npm start
 
 当前实现会自动探测：
 
-- `codex`：通过 macOS Desktop Bridge 操作 Codex 桌面端创建可见 Chat，不调用 Codex CLI；
+- `codex`：通过 macOS Desktop Bridge 把任务发送到 `smart-space-station` 项目中的既有 Chat，不调用 Codex CLI；按线程主题匹配，无法识别时固定路由到“000号员工”；
 - `claude`：通过 `claude --print --output-format stream-json` 启动或恢复 Session；
 - `workbuddy`：通过 macOS Desktop Bridge 操作 WorkBuddy 桌面端创建可见任务，不调用 CodeBuddy CLI；
 - `cursor-agent`：自动探测 `~/.local/bin/cursor-agent`，通过 stream-json、Sandbox 与 Auto-review 接入；

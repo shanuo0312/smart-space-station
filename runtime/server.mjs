@@ -15,7 +15,7 @@ const valueAfter = flag => { const index = args.indexOf(flag); return index >= 0
 const workspaceRoot = resolve(valueAfter('--workspace') || process.env.SSS_WORKSPACE || process.cwd());
 const port = Number(valueAfter('--port') || process.env.SSS_PORT || 4317);
 const statePath = process.env.SSS_STATE_FILE || join(homedir(), '.smart-space-station', 'tasks.json');
-const desktopBridge = new DesktopBridge();
+const desktopBridge = new DesktopBridge({ projectPath:workspaceRoot });
 const registry = new ExecutorRegistry(desktopBridge);
 const store = new TaskStore(statePath);
 const running = new Map();
@@ -80,7 +80,7 @@ function launchTask(task, executor) {
     task.status = 'desktop_queued'; task.updatedAt = new Date().toISOString();
     store.save(task); emit('task', publicTask(task));
     desktopBridge.enqueue(executor.id, task).then(desktop => {
-      task.desktop = desktop; task.status = 'desktop_active';
+      task.desktop = desktop; task.sessionId = desktop.route?.threadId || task.sessionId; task.status = 'desktop_active';
       task.result = `任务已发送到 ${desktop.appName} 桌面端。请在桌面应用中查看执行过程；工作台不会使用 CLI 代跑。`;
       task.updatedAt = new Date().toISOString(); store.save(task); emit('task', publicTask(task));
     }).catch(error => {
