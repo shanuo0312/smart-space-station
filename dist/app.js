@@ -46,7 +46,9 @@ function escapeHtml(value) {
 }
 
 function taskCard(task) {
-  const show = state.filter === 'all' || task.column === 'needs';
+  const show = state.filter === 'all'
+    || (state.filter === 'active' && ['authorized','working'].includes(task.column))
+    || task.column === state.filter;
   if (!show) return '';
   return `
     <article class="task-card" data-task-id="${task.id}" tabindex="0" role="button" aria-label="查看 ${escapeHtml(task.title)}">
@@ -65,7 +67,14 @@ function taskCard(task) {
 
 function renderBoard() {
   const board = $('#board');
-  const columns = columnConfig.filter(c => state.filter === 'all' || c.key === 'needs');
+  const columns = state.filter === 'all'
+    ? columnConfig
+    : state.filter === 'active'
+      ? columnConfig.filter(column => ['authorized','working'].includes(column.key))
+      : columnConfig.filter(column => column.key === state.filter);
+  const visibleTasks = state.tasks.filter(task => state.filter === 'all'
+    || (state.filter === 'active' && ['authorized','working'].includes(task.column))
+    || task.column === state.filter);
   board.classList.toggle('list-view', state.boardView === 'list');
   board.innerHTML = columns.map(column => {
     const tasks = state.tasks.filter(t => t.column === column.key);
@@ -74,7 +83,13 @@ function renderBoard() {
       <div class="task-stack">${tasks.map(taskCard).join('') || '<div class="empty-column">No items</div>'}</div>
     </section>`;
   }).join('');
-  $('#taskCount').textContent = `${state.tasks.length} items`;
+  $('#taskCount').textContent = `${visibleTasks.length} 项`;
+  const workingMetric = $('#metricWorking');
+  if (workingMetric) {
+    workingMetric.textContent = state.tasks.filter(task => ['authorized','working'].includes(task.column)).length;
+    $('#metricNeeds').textContent = state.tasks.filter(task => task.column === 'needs').length;
+    $('#metricDone').textContent = state.tasks.filter(task => task.column === 'done').length;
+  }
   $$('.task-card', board).forEach(card => {
     card.addEventListener('click', () => openTask(card.dataset.taskId));
     card.addEventListener('keydown', e => { if(e.key === 'Enter') openTask(card.dataset.taskId); });
@@ -87,7 +102,7 @@ function openTask(id) {
   state.selectedTaskId = id;
   $('#drawerTicket').textContent = `${task.ticket} #${task.id}`;
   $('#drawerTitle').textContent = task.title;
-  $('#drawerStage').textContent = task.column === 'needs' ? 'NEEDS PERSON' : task.column.toUpperCase();
+  $('#drawerStage').textContent = {ready:'待开始',authorized:'已授权',working:'进行中',needs:'待处理',done:'已完成'}[task.column] || task.column;
   $('#drawerWorker').textContent = task.executor ? `${task.executor}${task.sessionId ? ` · ${task.sessionId.slice(0,8)}` : ''}` : 'worker-A-108';
   $('#drawerTime').textContent = task.runtimeStatus ? task.runtimeStatus.toUpperCase() : 'Active 1h 24m';
   if (task.executor) {
@@ -95,10 +110,10 @@ function openTask(id) {
     const codexRoute = task.desktop?.route;
     const permissionRequired = Boolean(task.desktop?.permissionRequired);
     const desktopDispatched = ['desktop_active','completed'].includes(task.runtimeStatus) && desktopMode;
-    $('#chainTrigger').textContent = 'Talk to Router · explicit';
-    $('#chainEval').textContent = `accepted · ${task.executor}${desktopMode ? ' desktop' : ''}`;
+    $('#chainTrigger').textContent = '用户明确创建';
+    $('#chainEval').textContent = `已选择 · ${task.executor}${desktopMode ? ' 桌面端' : ''}`;
     $('#chainMandate').textContent = codexRoute ? `${codexRoute.project} · ${codexRoute.threadTitle}` : desktopMode ? 'desktop app · visible' : 'workspace · local';
-    $('#chainTicket').textContent = (task.runtimeStatus || task.column).replace('_',' ');
+    $('#chainTicket').textContent = {desktop_queued:'等待桌面端',desktop_active:'桌面端执行中',running:'执行中',completed:'已完成',needs_attention:'需要处理',failed:'失败'}[task.runtimeStatus] || task.column;
     $('#drawerProject').textContent = 'Smart Space Station';
     $('#drawerMilestone').textContent = 'Local Runtime';
     $('#drawerContext').textContent = codexRoute ? `Session ${codexRoute.threadId.slice(0,8)} · ${codexRoute.threadTitle}` : desktopMode ? `Ticket binding ${task.id}` : (task.sessionId ? `Session ${task.sessionId.slice(0,8)}` : 'Session not created');
@@ -112,12 +127,12 @@ function openTask(id) {
     $('#artifactRow').style.display = 'none';
     const secondary = $('#stopTask');
     secondary.style.display = task.runtimeStatus === 'running' || task.runtimeStatus === 'desktop_active' ? '' : 'none';
-    secondary.textContent = task.runtimeStatus === 'desktop_active' ? 'Mark complete' : 'Stop ticket';
+    secondary.textContent = task.runtimeStatus === 'desktop_active' ? '确认完成' : '停止任务';
     secondary.dataset.action = task.runtimeStatus === 'desktop_active' ? 'complete' : 'stop';
     const action = $('#primaryTaskAction');
     const canRetry = ['failed','cancelled','needs_attention'].includes(task.runtimeStatus);
     action.style.display = permissionRequired || canRetry || desktopMode ? '' : 'none';
-    action.textContent = permissionRequired ? 'Enable Desktop Bridge' : canRetry ? `Retry in ${task.executor === 'codex' ? 'Codex' : 'WorkBuddy'} Desktop` : desktopMode ? `Open ${task.executor === 'codex' ? 'Codex' : 'WorkBuddy'} Desktop` : 'Retry task';
+    action.textContent = permissionRequired ? '开启桌面权限' : canRetry ? `在 ${task.executor === 'codex' ? 'Codex' : 'WorkBuddy'} 中重试` : desktopMode ? `打开 ${task.executor === 'codex' ? 'Codex' : 'WorkBuddy'} 桌面端` : '重试任务';
     action.dataset.action = permissionRequired ? 'permission' : canRetry ? 'retry' : desktopMode ? 'open_desktop' : 'retry';
   } else {
     $('#chainTrigger').textContent = 'Project panel · explicit'; $('#chainEval').textContent = 'accepted · policy v18';
@@ -159,9 +174,9 @@ function runtimeTaskToBoard(task) {
   const statusColumn = { running:'working', desktop_queued:'authorized', desktop_active:'working', completed:'done', failed:'needs', cancelled:'needs', needs_attention:'needs' };
   const desktopMode = task.desktop || ['desktop_queued','desktop_active'].includes(task.status);
   return {
-    id:task.id, ticket:'TICKET', title:task.title, desc:desktopMode ? `${task.executor} 桌面端任务` : `本地 ${task.executor} Executor`,
+    id:task.id, ticket:'TICKET', title:task.title, desc:desktopMode ? `${task.executor} 桌面端` : `本地 ${task.executor} 执行器`,
     column:statusColumn[task.status] || 'authorized', priority:'P1',
-    meta:task.status === 'running' ? 'Live · local runtime' : task.status === 'desktop_active' ? 'Desktop active · visible in app' : `${task.status} · ${new Date(task.updatedAt).toLocaleTimeString()}`,
+    meta:task.status === 'running' ? '本地执行中' : task.status === 'desktop_active' ? '桌面端执行中' : `${task.status} · ${new Date(task.updatedAt).toLocaleTimeString()}`,
     people:[task.executor === 'codex' ? 'C' : task.executor === 'claude' ? 'A' : task.executor === 'cursor' ? 'U' : 'W'],
     progress:task.status === 'completed' ? 100 : task.status === 'desktop_active' ? 60 : task.status === 'running' ? 44 : task.status === 'desktop_queued' ? 15 : 0,
     alert:['failed','needs_attention'].includes(task.status) ? (task.error || 'Executor failed') : undefined,
@@ -186,7 +201,7 @@ async function retrySelectedTask() {
   if (!id) return;
   const button = $('#primaryTaskAction');
   button.disabled = true;
-  button.textContent = 'Routing…';
+  button.textContent = '正在路由…';
   try {
     const response = await runtimeFetch(`/api/tasks/${encodeURIComponent(id)}/retry`, {
       method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ executor:state.tasks.find(item => item.id === id)?.executor || 'auto' })
@@ -251,7 +266,7 @@ async function dispatchCommand() {
   if (!value) { input.focus(); return; }
   if (state.runtime.connected) {
     const button = $('#sendCommand');
-    button.disabled = true; button.textContent = 'Routing…';
+    button.disabled = true; button.textContent = '正在路由…';
     try {
       const response = await runtimeFetch('/api/tasks', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ prompt:value, executor:$('#executorSelect').value }) });
       const task = await response.json();
@@ -260,7 +275,7 @@ async function dispatchCommand() {
       addActivity(`Ticket ${task.id} started`, `${task.executor} Executor accepted the Assignment`, 'green');
       showToast('任务已进入队列', ['codex','workbuddy'].includes(task.executor) ? `Desktop Bridge 正在通过 ${task.executor} 桌面应用创建可见任务。` : `${task.executor} 正在 ${task.cwd || '项目目录'} 中执行。`);
     } catch (error) { showToast('任务启动失败', error.message); }
-    finally { button.disabled = false; button.innerHTML = 'Dispatch <span>↗</span>'; }
+    finally { button.disabled = false; button.innerHTML = '开始任务 <span>→</span>'; }
     return;
   }
   const suffix = String(118 + state.tasks.length).padStart(3,'0');
@@ -335,9 +350,11 @@ async function connectRuntime() {
     const [health, executors, tasks] = await Promise.all([healthResponse.json(), executorsResponse.json(), tasksResponse.json()]);
     state.runtime = { connected:true, workspace:health.workspace, executors:executors.executors, tasks:tasks.tasks };
     chip.classList.add('connected'); chip.querySelector('b').textContent = 'Local Runtime';
-    hint.textContent = `${executors.executors.filter(item=>item.available).length} executors ready · ${health.workspace}`;
+    hint.textContent = `${executors.executors.filter(item=>item.available).length} 个执行器可用 · ${health.workspace}`;
+    const executorMetric = $('#metricExecutors');
+    if (executorMetric) executorMetric.textContent = executors.executors.filter(item=>item.available).length;
     const select = $('#executorSelect');
-    select.innerHTML = '<option value="auto">Auto route</option>' + executors.executors.map(item => `<option value="${item.id}" ${item.available?'':'disabled'}>${escapeHtml(item.id === 'dsh' ? 'DeepSeek Harness (dsh)' : item.name)}${item.available?'':' · offline'}</option>`).join('');
+    select.innerHTML = '<option value="auto">自动选择</option>' + executors.executors.map(item => `<option value="${item.id}" ${item.available?'':'disabled'}>${escapeHtml(item.id === 'dsh' ? 'DeepSeek Harness (dsh)' : item.name)}${item.available?'':' · 离线'}</option>`).join('');
     tasks.tasks.forEach(upsertRuntimeTask);
     const events = new EventSource(runtimeUrl('/api/events'));
     events.addEventListener('task', event => upsertRuntimeTask(JSON.parse(event.data)));
@@ -352,8 +369,8 @@ async function connectRuntime() {
 function switchView(view) {
   $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === view));
   $$('.view').forEach(v => v.classList.remove('active'));
-  const breadcrumbTitle = view.charAt(0).toUpperCase() + view.slice(1);
-  $('#breadcrumb').innerHTML = `<span>Workspace</span><i>/</i><strong>${breadcrumbTitle}</strong>`;
+  const breadcrumbTitle = {project:'工作台',overview:'待处理',portfolio:'项目',execution:'执行器',settings:'设置'}[view] || view;
+  $('#breadcrumb').innerHTML = `<span>Smart Space Station</span><i>/</i><strong>${breadcrumbTitle}</strong>`;
   if (view === 'project') $('#projectView').classList.add('active');
   else if (view === 'overview') { renderOverview(); $('#overviewView').classList.add('active'); }
   else if (view === 'portfolio') { renderPortfolio(); $('#portfolioView').classList.add('active'); }
