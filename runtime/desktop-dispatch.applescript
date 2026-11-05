@@ -54,24 +54,29 @@ tell application appName to activate
 delay 1
 
 tell application "System Events"
-  if UI elements enabled is false then error "Accessibility permission is required"
   tell process appName
     set frontmost to true
     if desktopTarget is "codex" then
       keystroke "n" using command down
       delay 1
+      set oldClipboard to the clipboard
+      set the clipboard to taskPrompt
+      keystroke "v" using command down
+      delay 0.3
+      key code 36
+      delay 0.3
+      set the clipboard to oldClipboard
     else
-      set newTaskButton to my findNamedElement(window 1, "新建任务", "AXButton")
-      if newTaskButton is missing value then error "WorkBuddy New Task button was not found"
-      click newTaskButton
+      set newTaskControl to my findNamedElement(window 1, "新建任务", "")
+      if newTaskControl is missing value then error "WorkBuddy New Task control was not found"
+      click newTaskControl
       delay 1
+      set promptField to my findEditableElement(window 1)
+      if promptField is missing value then error "Desktop prompt field was not found"
+      set value of promptField to taskPrompt
+      delay 0.3
+      key code 36
     end if
-
-    set promptField to my findEditableElement(window 1)
-    if promptField is missing value then error "Desktop prompt field was not found"
-    set value of promptField to taskPrompt
-    delay 0.3
-    key code 36
   end tell
 end tell
 

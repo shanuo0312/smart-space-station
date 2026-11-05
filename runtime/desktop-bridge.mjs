@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const dispatchScript = fileURLToPath(new URL('./desktop-dispatch.applescript', import.meta.url));
+const execFileAsync = promisify(execFile);
 
 const DESKTOP_APPS = {
   codex: {
@@ -49,19 +51,23 @@ export class DesktopBridge {
   async dispatch(id, task) {
     const app = this.status(id);
     if (!app?.installed) throw new Error(`${id} desktop app is not installed`);
-    if (!app.accessibility) {
-      const error = new Error('Desktop Bridge needs macOS Accessibility permission');
-      error.code = 'ACCESSIBILITY_REQUIRED';
+    const prompt = `[Smart Space Station · ${task.id}]\n${task.prompt}`.slice(0, 100_000);
+    let stdout = '';
+    try {
+      ({ stdout } = await execFileAsync('osascript', [dispatchScript], {
+        encoding:'utf8', timeout:20_000, maxBuffer:1024 * 1024,
+        env:{ ...process.env, SSS_DESKTOP_TARGET:id, SSS_DESKTOP_PROMPT:prompt }
+      }));
+    } catch (cause) {
+      const timedOut = cause?.code === 'ETIMEDOUT' || cause?.killed;
+      const message = (cause?.stderr || cause?.stdout || (timedOut ? 'Desktop dispatch timed out while locating app controls' : cause?.message || 'Desktop dispatch failed')).trim();
+      const error = new Error(message);
+      if (/assistive|accessibility|not authorized|不允许辅助|辅助功能/i.test(message)) error.code = 'ACCESSIBILITY_REQUIRED';
       throw error;
     }
-    const prompt = `[Smart Space Station · ${task.id}]\n${task.prompt}`.slice(0, 100_000);
-    const result = run('osascript', [dispatchScript], {
-      env:{ ...process.env, SSS_DESKTOP_TARGET:id, SSS_DESKTOP_PROMPT:prompt }
-    });
-    if (result.status !== 0) throw new Error((result.stderr || result.stdout || 'Desktop dispatch failed').trim());
     return {
       app:id, bundleId:app.bundleId, appName:app.appName,
-      dispatchedAt:new Date().toISOString(), transport:'macos-accessibility', receipt:result.stdout.trim()
+      dispatchedAt:new Date().toISOString(), transport:'macos-accessibility', receipt:stdout.trim()
     };
   }
 
