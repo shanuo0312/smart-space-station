@@ -91,25 +91,33 @@ function openTask(id) {
   $('#drawerWorker').textContent = task.executor ? `${task.executor}${task.sessionId ? ` · ${task.sessionId.slice(0,8)}` : ''}` : 'worker-A-108';
   $('#drawerTime').textContent = task.runtimeStatus ? task.runtimeStatus.toUpperCase() : 'Active 1h 24m';
   if (task.executor) {
+    const desktopMode = task.desktop || ['desktop_queued','desktop_active'].includes(task.runtimeStatus);
+    const permissionRequired = Boolean(task.desktop?.permissionRequired);
+    const desktopDispatched = ['desktop_active','completed'].includes(task.runtimeStatus) && desktopMode;
     $('#chainTrigger').textContent = 'Talk to Router · explicit';
-    $('#chainEval').textContent = `accepted · ${task.executor}`;
-    $('#chainMandate').textContent = 'workspace · local';
+    $('#chainEval').textContent = `accepted · ${task.executor}${desktopMode ? ' desktop' : ''}`;
+    $('#chainMandate').textContent = desktopMode ? 'desktop app · visible' : 'workspace · local';
     $('#chainTicket').textContent = (task.runtimeStatus || task.column).replace('_',' ');
     $('#drawerProject').textContent = 'Smart Space Station';
     $('#drawerMilestone').textContent = 'Local Runtime';
-    $('#drawerContext').textContent = task.sessionId ? `Session ${task.sessionId.slice(0,8)}` : 'Session not created';
-    $('#drawerMandate').textContent = `${task.executor} · workspace scoped`;
+    $('#drawerContext').textContent = desktopMode ? `Ticket binding ${task.id}` : (task.sessionId ? `Session ${task.sessionId.slice(0,8)}` : 'Session not created');
+    $('#drawerMandate').textContent = `${task.executor} · ${desktopMode ? 'desktop UI only' : 'workspace scoped'}`;
     const authenticated = task.runtimeStatus !== 'needs_attention';
     const finished = task.runtimeStatus === 'completed';
-    $('#criteriaList').innerHTML = `<li class="done"><i>✓</i>Trigger 已记录并归入项目</li><li class="done"><i>✓</i>Eval 已选择 ${escapeHtml(task.executor)} Executor</li><li class="${task.sessionId?'done':''}"><i>${task.sessionId?'✓':''}</i>Executor Session 已创建</li><li class="${authenticated?'done':''}"><i>${authenticated?'✓':''}</i>${authenticated?'执行器认证有效':'需要完成执行器登录'}</li><li class="${finished?'done':''}"><i>${finished?'✓':''}</i>任务结果已交付</li>`;
+    $('#criteriaList').innerHTML = desktopMode
+      ? `<li class="done"><i>✓</i>Trigger 已记录并归入项目</li><li class="done"><i>✓</i>Eval 已选择 ${escapeHtml(task.executor)} Desktop</li><li class="${permissionRequired?'':'done'}"><i>${permissionRequired?'':'✓'}</i>${permissionRequired?'需要授予 macOS 辅助功能权限':'Desktop Bridge 权限有效'}</li><li class="${desktopDispatched?'done':''}"><i>${desktopDispatched?'✓':''}</i>桌面端可见任务已创建</li><li class="${finished?'done':''}"><i>${finished?'✓':''}</i>任务已确认完成</li>`
+      : `<li class="done"><i>✓</i>Trigger 已记录并归入项目</li><li class="done"><i>✓</i>Eval 已选择 ${escapeHtml(task.executor)} Executor</li><li class="${task.sessionId?'done':''}"><i>${task.sessionId?'✓':''}</i>Executor Session 已创建</li><li class="${authenticated?'done':''}"><i>${authenticated?'✓':''}</i>${authenticated?'执行器认证有效':'需要完成执行器登录'}</li><li class="${finished?'done':''}"><i>${finished?'✓':''}</i>任务结果已交付</li>`;
     $('#drawerReport').textContent = task.result || task.error || task.stderr || '执行器已接收任务，结构化事件会持续同步到工作台。';
     $('#artifactRow').style.display = 'none';
-    $('#stopTask').style.display = task.runtimeStatus === 'running' ? '' : 'none';
+    const secondary = $('#stopTask');
+    secondary.style.display = task.runtimeStatus === 'running' || task.runtimeStatus === 'desktop_active' ? '' : 'none';
+    secondary.textContent = task.runtimeStatus === 'desktop_active' ? 'Mark complete' : 'Stop ticket';
+    secondary.dataset.action = task.runtimeStatus === 'desktop_active' ? 'complete' : 'stop';
     const action = $('#primaryTaskAction');
     const canRetry = ['failed','cancelled','needs_attention'].includes(task.runtimeStatus);
-    action.style.display = canRetry ? '' : 'none';
-    action.textContent = task.executor === 'codex' ? 'Retry task' : 'Retry with Codex';
-    action.dataset.action = 'retry';
+    action.style.display = permissionRequired || canRetry || desktopMode ? '' : 'none';
+    action.textContent = permissionRequired ? 'Enable Desktop Bridge' : canRetry ? `Retry in ${task.executor === 'codex' ? 'Codex' : 'WorkBuddy'} Desktop` : desktopMode ? `Open ${task.executor === 'codex' ? 'Codex' : 'WorkBuddy'} Desktop` : 'Retry task';
+    action.dataset.action = permissionRequired ? 'permission' : canRetry ? 'retry' : desktopMode ? 'open_desktop' : 'retry';
   } else {
     $('#chainTrigger').textContent = 'Project panel · explicit'; $('#chainEval').textContent = 'accepted · policy v18';
     $('#chainMandate').textContent = 'scope: project-api'; $('#chainTicket').textContent = 'awaiting review';
@@ -147,15 +155,16 @@ function addActivity(title, text, color='blue') {
 }
 
 function runtimeTaskToBoard(task) {
-  const statusColumn = { running:'working', completed:'done', failed:'needs', cancelled:'needs', needs_attention:'needs' };
+  const statusColumn = { running:'working', desktop_queued:'authorized', desktop_active:'working', completed:'done', failed:'needs', cancelled:'needs', needs_attention:'needs' };
+  const desktopMode = task.desktop || ['desktop_queued','desktop_active'].includes(task.status);
   return {
-    id:task.id, ticket:'TICKET', title:task.title, desc:`本地 ${task.executor} Executor`,
+    id:task.id, ticket:'TICKET', title:task.title, desc:desktopMode ? `${task.executor} 桌面端任务` : `本地 ${task.executor} Executor`,
     column:statusColumn[task.status] || 'authorized', priority:'P1',
-    meta:task.status === 'running' ? 'Live · local runtime' : `${task.status} · ${new Date(task.updatedAt).toLocaleTimeString()}`,
+    meta:task.status === 'running' ? 'Live · local runtime' : task.status === 'desktop_active' ? 'Desktop active · visible in app' : `${task.status} · ${new Date(task.updatedAt).toLocaleTimeString()}`,
     people:[task.executor === 'codex' ? 'C' : task.executor === 'claude' ? 'A' : task.executor === 'cursor' ? 'U' : 'W'],
-    progress:task.status === 'completed' ? 100 : task.status === 'running' ? 44 : 0,
+    progress:task.status === 'completed' ? 100 : task.status === 'desktop_active' ? 60 : task.status === 'running' ? 44 : task.status === 'desktop_queued' ? 15 : 0,
     alert:['failed','needs_attention'].includes(task.status) ? (task.error || 'Executor failed') : undefined,
-    executor:task.executor, sessionId:task.sessionId, runtimeStatus:task.status,
+    executor:task.executor, sessionId:task.sessionId, runtimeStatus:task.status, desktop:task.desktop || null,
     result:task.result || task.lastEvent?.message || '', error:task.error || '', stderr:task.stderr || ''
   };
 }
@@ -179,18 +188,44 @@ async function retrySelectedTask() {
   button.textContent = 'Routing…';
   try {
     const response = await runtimeFetch(`/api/tasks/${encodeURIComponent(id)}/retry`, {
-      method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ executor:'codex' })
+      method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ executor:state.tasks.find(item => item.id === id)?.executor || 'auto' })
     });
     const task = await response.json();
     if (!response.ok) throw new Error(task.error || 'Unable to retry task');
     upsertRuntimeTask(task);
-    addActivity(`Ticket ${task.id} rerouted`, 'Codex Executor accepted the task', 'green');
-    showToast('已改派给 Codex', '保留原 Ticket 与历史尝试，开始新的 Codex 执行。');
+    addActivity(`Ticket ${task.id} retried`, `${task.executor} Desktop Bridge accepted the task`, 'green');
+    showToast('已重新派发', `保留原 Ticket 与历史尝试，正在通过 ${task.executor} 桌面端创建任务。`);
   } catch (error) {
     showToast('改派失败', error.message);
   } finally {
     button.disabled = false;
   }
+}
+
+async function desktopAction(path, successTitle, successMessage) {
+  try {
+    const response = await runtimeFetch(path, { method:'POST', headers:{'content-type':'application/json'}, body:'{}' });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || 'Desktop action failed');
+    showToast(successTitle, successMessage);
+    return body;
+  } catch (error) { showToast('Desktop Bridge 操作失败', error.message); return null; }
+}
+
+async function openSelectedDesktop() {
+  const id = state.selectedTaskId;
+  if (id) await desktopAction(`/api/tasks/${encodeURIComponent(id)}/open-desktop`, '已打开桌面端', '请在桌面应用中查看任务执行过程。');
+}
+
+async function openDesktopPermissions() {
+  await desktopAction('/api/desktop/permissions/open', '已打开系统设置', '请为运行 Smart Space Station Runtime 的终端授予“辅助功能”权限，然后重试任务。');
+}
+
+async function completeSelectedDesktopTask() {
+  const id = state.selectedTaskId;
+  if (!id) return;
+  const body = await desktopAction(`/api/tasks/${encodeURIComponent(id)}/complete`, '任务已确认完成', '工作台状态已更新，桌面端会话仍保留。');
+  if (body?.id) upsertRuntimeTask(body);
 }
 
 async function stopSelectedTask() {
@@ -222,7 +257,7 @@ async function dispatchCommand() {
       if (!response.ok) throw new Error(task.error || 'Unable to create task');
       input.value = ''; input.style.height = 'auto'; upsertRuntimeTask(task);
       addActivity(`Ticket ${task.id} started`, `${task.executor} Executor accepted the Assignment`, 'green');
-      showToast('真实任务已启动', `${task.executor} 正在 ${task.cwd || '项目目录'} 中执行。`);
+      showToast('任务已进入队列', ['codex','workbuddy'].includes(task.executor) ? `Desktop Bridge 正在通过 ${task.executor} 桌面应用创建可见任务。` : `${task.executor} 正在 ${task.cwd || '项目目录'} 中执行。`);
     } catch (error) { showToast('任务启动失败', error.message); }
     finally { button.disabled = false; button.innerHTML = 'Dispatch <span>↗</span>'; }
     return;
@@ -262,17 +297,17 @@ function renderExecution() {
   const runtime = state.runtime;
   const executorCards = (runtime.executors.length ? runtime.executors : [
     {id:'dsh',name:'DeepSeek Harness',available:false,mode:'native-model',description:'原生模型执行器'},
-    {id:'codex',name:'Codex',available:false,mode:'external-agent',description:'Codex Thread 与 Turn'},
+    {id:'codex',name:'Codex Desktop',available:false,mode:'desktop-app',description:'在 Codex 桌面端创建可见 Chat'},
     {id:'claude',name:'Claude Code',available:false,mode:'external-agent',description:'Claude Session'},
-    {id:'workbuddy',name:'WorkBuddy',available:false,mode:'external-agent',description:'本地或 Open API 执行器'},
+    {id:'workbuddy',name:'WorkBuddy Desktop',available:false,mode:'desktop-app',description:'在 WorkBuddy 桌面端创建可见任务'},
     {id:'cursor',name:'Cursor Agent',available:false,mode:'external-agent',description:'Cursor Chat Session'}
   ]).map(executor => `<article class="executor-card">
-    <div class="executor-card-head"><h3>${escapeHtml(executor.name)}</h3><span class="executor-state ${executor.available?'ready':''}">${executor.available?'Detected':'Offline'}</span></div>
+    <div class="executor-card-head"><h3>${escapeHtml(executor.name)}</h3><span class="executor-state ${executor.available?'ready':''}">${executor.available ? (executor.mode === 'desktop-app' ? 'Desktop ready' : 'Detected') : 'Offline'}</span></div>
     <p>${escapeHtml(executor.description || '')}</p>
     <div class="executor-meta"><span>${escapeHtml(executor.mode)}</span><span>${escapeHtml(executor.version || 'not detected')}</span></div>
   </article>`).join('');
   const taskRows = runtime.tasks.length ? runtime.tasks.map(task => `<div class="runtime-task-row"><strong>${escapeHtml(task.title)}</strong><span>${escapeHtml(task.executor)}</span><span>${escapeHtml(task.status)}</span><span>${task.sessionId ? escapeHtml(task.sessionId.slice(0,8)) : 'starting'}</span></div>`).join('') : '<div class="runtime-task-row"><span>No local runtime tasks yet</span><span>—</span><span>—</span><span>—</span></div>';
-  $('#genericView').innerHTML = `${pageIntro('EXECUTOR REGISTRY','Execution','保留 Harness 模型模式，同时把 Codex、Claude Code、WorkBuddy 和 Cursor 作为一级执行器。')}
+  $('#genericView').innerHTML = `${pageIntro('EXECUTOR REGISTRY','Execution','Codex 与 WorkBuddy 通过桌面端执行；Claude Code、Cursor 与 Harness 保留各自执行路径。')}
     <div class="runtime-banner"><div><strong>${runtime.connected?'Local Runtime connected':'Local Runtime required'}</strong><span>${runtime.connected ? `Workspace · ${escapeHtml(runtime.workspace)}` : '托管页面不会直接访问你的 Mac；在本地启动工作台后即可执行真实任务。'}</span></div><code>cd workbench && npm start</code></div>
     <div class="executor-grid">${executorCards}</div>
     <div class="runtime-task-list">${taskRows}</div>`;
@@ -363,8 +398,14 @@ function init() {
   $('#closeContext').addEventListener('click', closeContext); $('#modalBackdrop').addEventListener('click', closeContext);
   $('#closeDrawer').addEventListener('click', closeTask); $('#drawerBackdrop').addEventListener('click', closeTask);
   $$('.attention-card .approve-button').forEach(button => button.addEventListener('click', approveAttention));
-  $('#primaryTaskAction').addEventListener('click', event => event.currentTarget.dataset.action === 'retry' ? retrySelectedTask() : approveAttention());
-  $('#stopTask').addEventListener('click', stopSelectedTask);
+  $('#primaryTaskAction').addEventListener('click', event => {
+    const action = event.currentTarget.dataset.action;
+    if (action === 'retry') retrySelectedTask();
+    else if (action === 'permission') openDesktopPermissions();
+    else if (action === 'open_desktop') openSelectedDesktop();
+    else approveAttention();
+  });
+  $('#stopTask').addEventListener('click', event => event.currentTarget.dataset.action === 'complete' ? completeSelectedDesktopTask() : stopSelectedTask());
   $('.answer-button').addEventListener('click', () => { showToast('Question opened', '回答会作为 Input 送达 Ticket #A-109。'); openTask('A-109'); });
   $('#mobileMenu').addEventListener('click', () => $('.sidebar').classList.toggle('open'));
   $('#runtimeChip').addEventListener('click', () => { if (!state.runtime.connected && runtimeOrigin) location.href = 'http://127.0.0.1:4317'; });

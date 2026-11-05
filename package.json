@@ -5,6 +5,6 @@
   "scripts": {
     "start": "node runtime/server.mjs --workspace ..",
     "test": "node --test runtime/*.test.mjs",
-    "check": "node --check dist/app.js && node --check runtime/server.mjs && node --test runtime/*.test.mjs"
+    "check": "node --check dist/app.js && node --check runtime/server.mjs && node --check runtime/desktop-bridge.mjs && osacompile -o /tmp/smart-space-station-desktop-dispatch.scpt runtime/desktop-dispatch.applescript && node --test runtime/*.test.mjs"
   }
 }

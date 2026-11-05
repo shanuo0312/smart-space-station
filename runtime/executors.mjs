@@ -23,19 +23,8 @@ function versionOf(command) {
   return result.status === 0 ? (result.stdout || result.stderr).trim().split('\n')[0] : null;
 }
 
-export function codexArgs({ prompt, cwd, sessionId, model }) {
-  if (sessionId) {
-    return ['exec', 'resume', sessionId, prompt, '--json', ...(model ? ['--model', model] : [])];
-  }
-  return ['exec', '--json', '--color', 'never', '--approve-for-me', '--cd', cwd, ...(model ? ['--model', model] : []), prompt];
-}
-
 export function claudeArgs({ prompt, sessionId, model }) {
   return ['--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', ...(sessionId ? ['--resume', sessionId] : []), ...(model ? ['--model', model] : []), prompt];
-}
-
-export function workbuddyArgs({ prompt, sessionId, model }) {
-  return ['--print', '--output-format', 'stream-json', '--permission-mode', 'acceptEdits', ...(sessionId ? ['--resume', sessionId] : []), ...(model ? ['--model', model] : []), prompt];
 }
 
 export function cursorArgs({ prompt, cwd, sessionId, model }) {
@@ -78,18 +67,16 @@ export function extractMessage(event) {
 }
 
 export class ExecutorRegistry {
-  constructor() {
-    const configuredWorkBuddy = process.env.SSS_WORKBUDDY_COMMAND || 'workbuddy';
-    const configuredCodex = process.env.SSS_CODEX_COMMAND || 'codex';
+  constructor(desktopBridge=null) {
     const configuredDsh = process.env.SSS_DSH_COMMAND || null;
-    const bundledCodex = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
-    const bundledWorkBuddy = '/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/bin/codebuddy';
+    const codexDesktop = desktopBridge?.status('codex');
+    const workbuddyDesktop = desktopBridge?.status('workbuddy');
     const cursorAgent = process.env.SSS_CURSOR_COMMAND || join(homedir(), '.local', 'bin', 'cursor-agent');
     this.executors = new Map([
       ['dsh', { id:'dsh', name:'DeepSeek Harness', command:executableOnPath(configuredDsh), mode:'native-model', description:'保留原生 Harness Session 与模型 Provider。' }],
-      ['codex', { id:'codex', name:'Codex', command:firstExecutable([configuredCodex, bundledCodex]), mode:'external-agent', description:'通过 codex exec JSONL 管理 Thread 与 Turn。' }],
+      ['codex', { id:'codex', name:'Codex Desktop', command:null, available:Boolean(codexDesktop?.installed), version:codexDesktop?.installed ? 'macOS app' : null, mode:'desktop-app', description:'通过 macOS 辅助功能在 Codex 桌面端创建可见 Chat。' }],
       ['claude', { id:'claude', name:'Claude Code', command:executableOnPath('claude'), mode:'external-agent', description:'通过 stream-json 管理 Claude Session。' }],
-      ['workbuddy', { id:'workbuddy', name:'WorkBuddy', command:executableOnPath(configuredWorkBuddy) || executableOnPath(bundledWorkBuddy), mode:'external-agent', description:'通过内置 CodeBuddy CLI 管理 WorkBuddy Session。', env:{ CODEBUDDY_FORCE_LITE_WB_BUNDLE:'1' } }],
+      ['workbuddy', { id:'workbuddy', name:'WorkBuddy Desktop', command:null, available:Boolean(workbuddyDesktop?.installed), version:workbuddyDesktop?.installed ? 'macOS app' : null, mode:'desktop-app', description:'通过 macOS 辅助功能在 WorkBuddy 桌面端创建可见任务。' }],
       ['cursor', { id:'cursor', name:'Cursor Agent', command:executableOnPath(cursorAgent), mode:'external-agent', description:'通过 Cursor Agent stream-json 管理 Chat Session。' }]
     ]);
   }
@@ -98,7 +85,7 @@ export class ExecutorRegistry {
     return [...this.executors.values()].map(item => {
       if (item.version === undefined) item.version = versionOf(item.command);
       const { env, ...visible } = item;
-      return { ...visible, available:Boolean(item.command), command:item.command || null };
+      return { ...visible, available:item.available ?? Boolean(item.command), command:item.command || null };
     });
   }
 
@@ -106,17 +93,16 @@ export class ExecutorRegistry {
     if (requested !== 'auto') {
       const selected = this.executors.get(requested);
       if (!selected) throw new Error(`Unknown executor: ${requested}`);
-      if (!selected.command) throw new Error(`${selected.name} is not installed or configured`);
+      if (!(selected.available ?? Boolean(selected.command))) throw new Error(`${selected.name} is not installed or configured`);
       return selected;
     }
-    return ['codex','claude','workbuddy','cursor','dsh'].map(id => this.executors.get(id)).find(item => item?.command) || null;
+    return ['codex','workbuddy','claude','cursor','dsh'].map(id => this.executors.get(id)).find(item => item && (item.available ?? Boolean(item.command))) || null;
   }
 
   run(executor, request, callbacks) {
+    if (executor.mode === 'desktop-app') throw new Error('Desktop executors are dispatched by DesktopBridge');
     let args;
-    if (executor.id === 'codex') args = codexArgs(request);
-    else if (executor.id === 'claude') args = claudeArgs(request);
-    else if (executor.id === 'workbuddy') args = workbuddyArgs(request);
+    if (executor.id === 'claude') args = claudeArgs(request);
     else if (executor.id === 'cursor') args = cursorArgs(request);
     else throw new Error('DshExecutor requires a configured Harness management bridge; set SSS_DSH_COMMAND after installing the bridge.');
 

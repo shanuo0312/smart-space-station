@@ -5,6 +5,7 @@ import { basename, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ExecutorRegistry } from './executors.mjs';
 import { TaskStore } from './task-store.mjs';
+import { DesktopBridge } from './desktop-bridge.mjs';
 
 const runtimeDir = fileURLToPath(new URL('.', import.meta.url));
 const siteRoot = resolve(runtimeDir, '..');
@@ -14,7 +15,8 @@ const valueAfter = flag => { const index = args.indexOf(flag); return index >= 0
 const workspaceRoot = resolve(valueAfter('--workspace') || process.env.SSS_WORKSPACE || process.cwd());
 const port = Number(valueAfter('--port') || process.env.SSS_PORT || 4317);
 const statePath = process.env.SSS_STATE_FILE || join(homedir(), '.smart-space-station', 'tasks.json');
-const registry = new ExecutorRegistry();
+const desktopBridge = new DesktopBridge();
+const registry = new ExecutorRegistry(desktopBridge);
 const store = new TaskStore(statePath);
 const running = new Map();
 const clients = new Set();
@@ -74,6 +76,20 @@ async function createTask(request, response) {
 
 function launchTask(task, executor) {
   store.save(task); emit('task', publicTask(task));
+  if (executor.mode === 'desktop-app') {
+    task.status = 'desktop_queued'; task.updatedAt = new Date().toISOString();
+    store.save(task); emit('task', publicTask(task));
+    desktopBridge.enqueue(executor.id, task).then(desktop => {
+      task.desktop = desktop; task.status = 'desktop_active';
+      task.result = `任务已发送到 ${desktop.appName} 桌面端。请在桌面应用中查看执行过程；工作台不会使用 CLI 代跑。`;
+      task.updatedAt = new Date().toISOString(); store.save(task); emit('task', publicTask(task));
+    }).catch(error => {
+      task.status = 'needs_attention'; task.error = error.message;
+      task.desktop = { app:executor.id, transport:'macos-accessibility', permissionRequired:error.code === 'ACCESSIBILITY_REQUIRED' };
+      task.updatedAt = new Date().toISOString(); store.save(task); emit('task', publicTask(task));
+    });
+    return;
+  }
   const child = registry.run(executor, task, {
     event(event) {
       if (event.sessionId) task.sessionId = event.sessionId;
@@ -150,7 +166,11 @@ const server = createServer(async (request, response) => {
     if (request.method !== 'GET') {
       if (request.method === 'POST' && url.pathname.startsWith('/api/tasks') && !String(request.headers['content-type'] || '').startsWith('application/json')) return sendJson(response, 415, { error:'application/json required' });
     }
-    if (request.method === 'GET' && url.pathname === '/api/health') return sendJson(response, 200, { ok:true, runtime:'local', workspace:workspaceRoot, version:'0.2.0' });
+    if (request.method === 'GET' && url.pathname === '/api/health') return sendJson(response, 200, { ok:true, runtime:'local', workspace:workspaceRoot, version:'0.3.0', desktopBridge:{ accessibility:desktopBridge.list().every(item => !item.installed || item.accessibility) } });
+    if (request.method === 'GET' && url.pathname === '/api/desktop/status') return sendJson(response, 200, { executors:desktopBridge.list() });
+    if (request.method === 'POST' && url.pathname === '/api/desktop/permissions/open') {
+      desktopBridge.openAccessibilitySettings(); return sendJson(response, 200, { ok:true });
+    }
     if (request.method === 'GET' && url.pathname === '/api/executors') return sendJson(response, 200, { executors:registry.list().map(({command,...item}) => item) });
     if (request.method === 'GET' && url.pathname === '/api/tasks') return sendJson(response, 200, { tasks:store.list().map(publicTask) });
     if (request.method === 'POST' && url.pathname === '/api/tasks') return await createTask(request, response);
@@ -170,6 +190,20 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && taskMatch) {
       const task = store.get(taskMatch[1]); return task ? sendJson(response, 200, publicTask(task)) : sendJson(response, 404, { error:'Task not found' });
     }
+    const openDesktopMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/open-desktop$/);
+    if (request.method === 'POST' && openDesktopMatch) {
+      const task = store.get(openDesktopMatch[1]);
+      if (!task) return sendJson(response, 404, { error:'Task not found' });
+      const app = desktopBridge.open(task.executor); return sendJson(response, 200, { ok:true, app:app.appName });
+    }
+    const completeMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/complete$/);
+    if (request.method === 'POST' && completeMatch) {
+      const task = store.get(completeMatch[1]);
+      if (!task) return sendJson(response, 404, { error:'Task not found' });
+      if (task.status !== 'desktop_active') return sendJson(response, 409, { error:'Only active desktop tasks can be marked complete' });
+      task.status='completed'; task.updatedAt=new Date().toISOString(); store.save(task); emit('task', publicTask(task));
+      return sendJson(response, 200, publicTask(task));
+    }
     if ((request.method === 'GET' || request.method === 'HEAD') && serveStatic(url.pathname, response, request.method)) return;
     sendJson(response, 404, { error:`Not found: ${basename(url.pathname)}` });
   } catch (error) { sendJson(response, 400, { error:error.message }); }
@@ -179,6 +213,7 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`Smart Space Station runtime: http://127.0.0.1:${port}`);
   console.log(`Workspace: ${workspaceRoot}`);
   console.log(`Executors: ${registry.list().map(item => `${item.id}=${item.available?'ready':'offline'}`).join(', ')}`);
+  console.log(`Desktop Bridge accessibility: ${desktopBridge.list().some(item => item.accessibility) ? 'granted' : 'required'}`);
 });
 
 for (const signal of ['SIGINT','SIGTERM']) process.on(signal, () => {

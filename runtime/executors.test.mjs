@@ -1,20 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeArgs, codexArgs, cursorArgs, workbuddyArgs, ExecutorRegistry, extractMessage, firstExecutable } from './executors.mjs';
-
-test('Codex starts in a constrained workspace-write sandbox', () => {
-  const args = codexArgs({ prompt:'run tests', cwd:'/tmp/project', model:'gpt-test' });
-  assert.deepEqual(args.slice(0, 2), ['exec','--json']);
-  assert.ok(args.includes('--approve-for-me'));
-  assert.ok(!args.includes('--sandbox'));
-  assert.ok(args.includes('/tmp/project'));
-  assert.ok(!args.includes('--dangerously-bypass-approvals-and-sandbox'));
-});
-
-test('Codex resume preserves the external session', () => {
-  const args = codexArgs({ prompt:'continue', cwd:'/tmp/project', sessionId:'thread-1' });
-  assert.deepEqual(args.slice(0, 4), ['exec','resume','thread-1','continue']);
-});
+import { claudeArgs, cursorArgs, ExecutorRegistry, extractMessage, firstExecutable } from './executors.mjs';
+import { desktopApp } from './desktop-bridge.mjs';
 
 test('Claude uses structured streaming without permission bypass', () => {
   const args = claudeArgs({ prompt:'review', sessionId:'session-1', model:'sonnet' });
@@ -28,15 +15,21 @@ test('Registry exposes all five executor contracts', () => {
   assert.deepEqual(new ExecutorRegistry().list().map(item => item.id), ['dsh','codex','claude','workbuddy','cursor']);
 });
 
-test('Codex agent messages are projected into task results', () => {
-  assert.equal(extractMessage({ type:'item.completed', item:{ type:'agent_message', text:'RUNTIME_OK' } }), 'RUNTIME_OK');
+test('Codex and WorkBuddy use desktop transport when desktop apps are installed', () => {
+  const bridge = { status:id => ({ installed:['codex','workbuddy'].includes(id) }) };
+  const executors = new ExecutorRegistry(bridge).list();
+  assert.equal(executors.find(item => item.id === 'codex').mode, 'desktop-app');
+  assert.equal(executors.find(item => item.id === 'workbuddy').mode, 'desktop-app');
+  assert.equal(executors.find(item => item.id === 'codex').command, null);
 });
 
-test('WorkBuddy uses its structured headless session protocol', () => {
-  const args = workbuddyArgs({ prompt:'task', sessionId:'wb-1' });
-  assert.ok(args.includes('stream-json'));
-  assert.ok(args.includes('acceptEdits'));
-  assert.ok(!args.includes('--dangerously-skip-permissions'));
+test('Desktop app registry uses the real macOS bundle identifiers', () => {
+  assert.equal(desktopApp('codex').bundleId, 'com.openai.codex');
+  assert.equal(desktopApp('workbuddy').bundleId, 'com.tencent.workbuddy.mac');
+});
+
+test('Codex agent messages are projected into task results', () => {
+  assert.equal(extractMessage({ type:'item.completed', item:{ type:'agent_message', text:'RUNTIME_OK' } }), 'RUNTIME_OK');
 });
 
 test('Cursor uses sandbox and auto-review without force mode', () => {
