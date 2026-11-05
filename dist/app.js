@@ -4,20 +4,7 @@ const state = {
   boardView: 'board',
   selectedTaskId: null,
   runtime: { connected:false, executors:[], tasks:[], workspace:null },
-  tasks: [
-    { id:'P-112', ticket:'PLAN', title:'Project health 规则引擎', desc:'等待依赖 #A-104 完成', column:'ready', priority:'P1', meta:'2 dependencies', people:['R'], progress:0 },
-    { id:'P-117', ticket:'PLAN', title:'项目摘要生成策略', desc:'事实骨架 + 模型文字压缩', column:'ready', priority:'P2', meta:'Context v12', people:['R'], progress:0 },
-    { id:'A-110', ticket:'TICKET', title:'SQLite project migration', desc:'默认 Project 与历史 Ticket 归属', column:'authorized', priority:'P1', meta:'Queued · slot 4', people:['W'], progress:10 },
-    { id:'A-111', ticket:'TICKET', title:'Portfolio read model', desc:'Projector 可重建投影', column:'authorized', priority:'P2', meta:'Queued · slot 5', people:['W'], progress:8 },
-    { id:'A-106', ticket:'TICKET', title:'Plan Item domain model', desc:'状态机与依赖环检测', column:'working', priority:'P0', meta:'worker-A-106 · 28m', people:['W','S'], progress:72 },
-    { id:'A-107', ticket:'TICKET', title:'Project Resolver', desc:'GitHub / Feishu scope 归属', column:'working', priority:'P1', meta:'worker-A-107 · 16m', people:['W'], progress:46 },
-    { id:'A-108', ticket:'TICKET', title:'Project Source API', desc:'显式 Trigger 与幂等 Binding', column:'needs', priority:'P0', meta:'Ready · 12m ago', people:['W','Y'], progress:100, alert:'等待合并批准' },
-    { id:'A-109', ticket:'TICKET', title:'Milestone Done 规则', desc:'需要确认 PR 是否必须合并', column:'needs', priority:'P1', meta:'Blocked · 38m', people:['W','Y'], progress:58, alert:'等待一个明确回答' },
-    { id:'A-103', ticket:'TICKET', title:'Project Context versioning', desc:'不可变版本与 Worker 注入', column:'done', priority:'P1', meta:'Completed · 1h', people:['W'], progress:100 },
-    { id:'A-104', ticket:'TICKET', title:'Dependency graph tests', desc:'blocks / relates / duplicates', column:'done', priority:'P1', meta:'Completed · 2m', people:['W'], progress:100 },
-    { id:'A-101', ticket:'TICKET', title:'Project aggregate', desc:'项目边界与 Source Binding', column:'done', priority:'P0', meta:'Merged · yesterday', people:['W'], progress:100 },
-    { id:'A-102', ticket:'TICKET', title:'Panel navigation', desc:'Portfolio / Project tabs', column:'done', priority:'P2', meta:'Merged · yesterday', people:['W'], progress:100 }
-  ]
+  tasks: []
 };
 
 const columnConfig = [
@@ -76,13 +63,14 @@ function renderBoard() {
     || (state.filter === 'active' && ['authorized','working'].includes(task.column))
     || task.column === state.filter);
   board.classList.toggle('list-view', state.boardView === 'list');
-  board.innerHTML = columns.map(column => {
+  board.innerHTML = visibleTasks.length ? columns.map(column => {
     const tasks = state.tasks.filter(t => t.column === column.key);
+    if (!tasks.length) return '';
     return `<section class="board-column" data-column="${column.key}">
       <header class="column-head"><div><i></i><h3>${column.label}</h3><span>${tasks.length}</span></div></header>
       <div class="task-stack">${tasks.map(taskCard).join('') || '<div class="empty-column">No items</div>'}</div>
     </section>`;
-  }).join('');
+  }).join('') : '<div class="empty-board"><i>✓</i><strong>当前没有符合条件的任务</strong><span>从上方输入目标，任务会进入真实运行链路。</span></div>';
   $('#taskCount').textContent = `${visibleTasks.length} 项`;
   const workingMetric = $('#metricWorking');
   if (workingMetric) {
@@ -94,6 +82,8 @@ function renderBoard() {
     card.addEventListener('click', () => openTask(card.dataset.taskId));
     card.addEventListener('keydown', e => { if(e.key === 'Enter') openTask(card.dataset.taskId); });
   });
+  renderSidePanels();
+  renderLiveChain();
 }
 
 function openTask(id) {
@@ -166,22 +156,87 @@ function showToast(title, message) {
 
 function addActivity(title, text, color='blue') {
   const li = document.createElement('li');
-  li.innerHTML = `<span class="event-dot ${color}"></span><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(text)}</p></div><time>now</time>`;
+  li.innerHTML = `<i class="${color}"></i><div><strong>${escapeHtml(title)}</strong><small>${escapeHtml(text)}</small></div><time>刚刚</time>`;
   $('#activityList').prepend(li);
+}
+
+const statusCopy = {
+  desktop_queued:'等待桌面端', desktop_active:'桌面端执行中', running:'执行中',
+  completed:'已完成', needs_attention:'需要处理', failed:'失败', cancelled:'已取消'
+};
+
+function relativeTime(value) {
+  const delta = Math.max(0, Date.now() - new Date(value || Date.now()).getTime());
+  const minutes = Math.floor(delta / 60000);
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours} 小时前` : `${Math.floor(hours / 24)} 天前`;
+}
+
+function renderSidePanels() {
+  const attention = state.tasks.filter(task => task.column === 'needs');
+  $('#attentionCount').textContent = `${attention.length} 项`;
+  $('#navNeedsCount').textContent = attention.length;
+  $('#notificationCount').textContent = attention.length;
+  $('#attentionList').innerHTML = attention.length ? attention.slice(0,4).map(task => `
+    <article class="attention-card" data-task-open="${task.id}">
+      <span class="attention-kind">${task.runtimeStatus === 'needs_attention' ? '需要操作' : '执行异常'}</span>
+      <h3>${escapeHtml(task.title)}</h3>
+      <p>${escapeHtml(task.alert || statusCopy[task.runtimeStatus] || '需要检查')}</p>
+      <button class="text-link">查看任务 →</button>
+    </article>`).join('') : '<div class="empty-side">暂无待处理事项</div>';
+  $$('[data-task-open]').forEach(card => card.addEventListener('click', () => openTask(card.dataset.taskOpen)));
+
+  const recent = [...state.tasks].sort((a,b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0)).slice(0,6);
+  $('#activityList').innerHTML = recent.length ? recent.map(task => `
+    <li><i class="${task.column === 'done' ? 'green' : task.column === 'needs' ? 'amber' : 'blue'}"></i>
+      <div><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(task.executor || 'Router')} · ${escapeHtml(statusCopy[task.runtimeStatus] || task.meta)}</small></div>
+      <time>${relativeTime(task.updatedAt)}</time>
+    </li>`).join('') : '<li class="empty-side">暂无任务动态</li>';
+}
+
+function renderLiveChain() {
+  const task = [...state.tasks].sort((a,b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))[0];
+  const stages = $$('[data-live-stage]');
+  stages.forEach(stage => stage.classList.remove('done','active','warning'));
+  $$('.live-flow > span').forEach(line => line.classList.remove('done','active'));
+  if (!task) return;
+  const route = task.desktop?.route;
+  const status = task.runtimeStatus;
+  const reached = status === 'completed' ? 5 : ['running','desktop_active'].includes(status) ? 4 : 3;
+  const warning = ['failed','needs_attention','cancelled'].includes(status);
+  stages.forEach((stage, index) => {
+    const number = index + 1;
+    if (number < reached || status === 'completed') stage.classList.add('done');
+    else if (number === reached) stage.classList.add(warning ? 'warning' : 'active');
+  });
+  $$('.live-flow > span').forEach((line,index) => {
+    if (index + 1 < reached || status === 'completed') line.classList.add('done');
+  });
+  $('#liveChainTask').textContent = `${task.id} · ${task.title}`;
+  const badge = $('#liveChainStatus');
+  badge.className = `flow-status ${warning ? 'warning' : status === 'completed' ? 'done' : 'active'}`;
+  badge.textContent = statusCopy[status] || '已接收';
+  $('#liveChainProject').textContent = route?.project || 'Smart Space Station';
+  $('#liveChainRoute').textContent = route ? `${route.threadTitle}${route.fallback ? ' · 默认兜底' : ' · 智能匹配'}` : '工作区默认路由';
+  $('#liveChainExecutor').textContent = `${task.executor || 'Auto'}${task.desktop ? ' Desktop' : ''}`;
+  $('#liveChainSession').textContent = route?.threadId ? `${route.threadId.slice(0,8)} · ${route.threadTitle}` : task.sessionId ? task.sessionId.slice(0,12) : task.id;
 }
 
 function runtimeTaskToBoard(task) {
   const statusColumn = { running:'working', desktop_queued:'authorized', desktop_active:'working', completed:'done', failed:'needs', cancelled:'needs', needs_attention:'needs' };
   const desktopMode = task.desktop || ['desktop_queued','desktop_active'].includes(task.status);
+  const route = task.desktop?.route;
   return {
-    id:task.id, ticket:'TICKET', title:task.title, desc:desktopMode ? `${task.executor} 桌面端` : `本地 ${task.executor} 执行器`,
+    id:task.id, ticket:'TICKET', title:task.title, desc:route ? `${route.project} / ${route.threadTitle}` : desktopMode ? `${task.executor} 桌面端` : `本地 ${task.executor} 执行器`,
     column:statusColumn[task.status] || 'authorized', priority:'P1',
     meta:task.status === 'running' ? '本地执行中' : task.status === 'desktop_active' ? '桌面端执行中' : `${task.status} · ${new Date(task.updatedAt).toLocaleTimeString()}`,
     people:[task.executor === 'codex' ? 'C' : task.executor === 'claude' ? 'A' : task.executor === 'cursor' ? 'U' : 'W'],
     progress:task.status === 'completed' ? 100 : task.status === 'desktop_active' ? 60 : task.status === 'running' ? 44 : task.status === 'desktop_queued' ? 15 : 0,
     alert:['failed','needs_attention'].includes(task.status) ? (task.error || 'Executor failed') : undefined,
     executor:task.executor, sessionId:task.sessionId, runtimeStatus:task.status, desktop:task.desktop || null,
-    result:task.result || task.lastEvent?.message || '', error:task.error || '', stderr:task.stderr || ''
+    result:task.result || task.lastEvent?.message || '', error:task.error || '', stderr:task.stderr || '', updatedAt:task.updatedAt
   };
 }
 
@@ -293,20 +348,23 @@ function pageIntro(kicker, title, text) {
 }
 
 function renderOverview() {
+  const needs = state.tasks.filter(task => task.column === 'needs');
+  const working = state.tasks.filter(task => ['authorized','working'].includes(task.column));
+  const done = state.tasks.filter(task => task.column === 'done');
   $('#overviewView').innerHTML = `${pageIntro('ATTENTION FIRST','Overview','先处理真正需要人的事项，再查看系统健康与历史。')}
-    <div class="metric-grid" style="margin-top:24px"><div><span>NEEDS YOU</span><strong style="color:var(--amber)">3</strong><small>2 approvals · 1 answer</small></div><div><span>WORKING</span><strong>6</strong><small>3 projects · 5 workers</small></div><div><span>COMPLETED 24H</span><strong style="color:var(--green)">14</strong><small>92% accepted</small></div></div>
-    <div class="overview-grid"><section class="overview-card"><h2>Action queue</h2>${$$('.attention-card').map(c=>c.outerHTML).join('')}</section><section class="overview-card"><h2>System health</h2><div class="placeholder-panel"><h2>All systems nominal</h2><p>GitHub、飞书、Eval、Effects 和 Outbox 均正常。Worker 使用 3 / 6 个槽位。</p></div></section></div>`;
+    <div class="metric-grid" style="margin-top:24px"><div><span>需要你处理</span><strong style="color:var(--amber)">${needs.length}</strong><small>来自真实任务状态</small></div><div><span>正在执行</span><strong>${working.length}</strong><small>桌面端与本地执行器</small></div><div><span>已完成</span><strong style="color:var(--green)">${done.length}</strong><small>保留的实际任务</small></div></div>
+    <div class="overview-grid"><section class="overview-card"><h2>处理队列</h2>${needs.length ? needs.map(task => `<article class="attention-card" data-task-open="${task.id}"><span class="attention-kind">需要操作</span><h3>${escapeHtml(task.title)}</h3><p>${escapeHtml(task.alert || statusCopy[task.runtimeStatus] || '')}</p></article>`).join('') : '<div class="empty-side">暂无待处理事项</div>'}</section><section class="overview-card"><h2>系统状态</h2><div class="placeholder-panel"><h2>${state.runtime.connected ? 'Local Runtime 已连接' : '等待 Local Runtime'}</h2><p>${state.runtime.connected ? `${state.runtime.executors.filter(item=>item.available).length} 个执行器可用，所有数据来自本机 Runtime。` : '启动本地 Runtime 后，将同步执行器和真实任务状态。'}</p></div></section></div>`;
+  $$('[data-task-open]', $('#overviewView')).forEach(card => card.addEventListener('click', () => openTask(card.dataset.taskOpen)));
 }
 
 function renderPortfolio() {
-  const rows = [
-    ['SS','Smart Space Station','On track','64%','6','2'],
-    ['ID','IDaaS Console','At risk','48%','4','1'],
-    ['DS','Data Studio','On track','82%','2','0'],
-    ['WB','WorkBuddy Connector','Unknown','—','0','0']
-  ];
-  $('#portfolioView').innerHTML = `${pageIntro('4 ACTIVE PROJECTS','Portfolio','在一个视图中管理里程碑、风险、Ticket 与 Worker 容量。')}
-    <div class="portfolio-table"><div class="portfolio-row header"><span>PROJECT</span><span>HEALTH</span><span>PROGRESS</span><span>OPEN TICKETS</span><span>NEEDS YOU</span></div>${rows.map(r=>`<div class="portfolio-row"><div class="portfolio-project"><i>${r[0]}</i><span><strong>${r[1]}</strong><small>Updated moments ago</small></span></div><span>${r[2]}</span><span>${r[3]}</span><span>${r[4]}</span><span>${r[5]}</span></div>`).join('')}</div>`;
+  const total = state.tasks.length;
+  const done = state.tasks.filter(task => task.column === 'done').length;
+  const open = total - done;
+  const needs = state.tasks.filter(task => task.column === 'needs').length;
+  const progress = total ? `${Math.round(done / total * 100)}%` : '—';
+  $('#portfolioView').innerHTML = `${pageIntro('1 ACTIVE PROJECT','项目','项目数据直接由真实任务汇总，不展示演示项目。')}
+    <div class="portfolio-table"><div class="portfolio-row header"><span>项目</span><span>状态</span><span>完成率</span><span>未完成任务</span><span>需要你处理</span></div><div class="portfolio-row"><div class="portfolio-project"><i>SS</i><span><strong>Smart Space Station</strong><small>${total} 条实际任务</small></span></div><span>${needs ? '需要关注' : '运行正常'}</span><span>${progress}</span><span>${open}</span><span>${needs}</span></div></div>`;
 }
 
 function renderExecution() {
@@ -379,14 +437,7 @@ function switchView(view) {
 }
 
 function approveAttention() {
-  const task = state.tasks.find(t => t.id === 'A-108');
-  if (task) { task.column = 'done'; task.meta = 'Approved · now'; delete task.alert; }
-  const card = $('[data-attention="approval"]');
-  card.classList.add('resolved');
-  renderBoard();
-  closeTask();
-  addActivity('Ticket #A-108 approved', 'Merge permission delivered to Worker', 'green');
-  showToast('审批已发送', 'Ticket #A-108 将继续完成合并和结束流程。');
+  showToast('当前无模拟审批', '请在真实任务详情中完成重试、授权或确认完成。');
 }
 
 function init() {
@@ -415,7 +466,6 @@ function init() {
   const closeContext = () => { $('#contextModal').classList.remove('open'); $('#modalBackdrop').classList.remove('open'); $('#contextModal').setAttribute('aria-hidden','true'); };
   $('#closeContext').addEventListener('click', closeContext); $('#modalBackdrop').addEventListener('click', closeContext);
   $('#closeDrawer').addEventListener('click', closeTask); $('#drawerBackdrop').addEventListener('click', closeTask);
-  $$('.attention-card .approve-button').forEach(button => button.addEventListener('click', approveAttention));
   $('#primaryTaskAction').addEventListener('click', event => {
     const action = event.currentTarget.dataset.action;
     if (action === 'retry') retrySelectedTask();
@@ -424,12 +474,10 @@ function init() {
     else approveAttention();
   });
   $('#stopTask').addEventListener('click', event => event.currentTarget.dataset.action === 'complete' ? completeSelectedDesktopTask() : stopSelectedTask());
-  $('.answer-button').addEventListener('click', () => { showToast('Question opened', '回答会作为 Input 送达 Ticket #A-109。'); openTask('A-109'); });
   $('#mobileMenu').addEventListener('click', () => $('.sidebar').classList.toggle('open'));
   $('#runtimeChip').addEventListener('click', () => { if (!state.runtime.connected && runtimeOrigin) location.href = 'http://127.0.0.1:4317'; });
   $$('[data-view-jump]').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.viewJump)));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeTask(); closeContext(); } if (e.key === '/' && !/input|textarea/i.test(document.activeElement.tagName)) { e.preventDefault(); $('#commandInput').focus(); } });
-  setTimeout(() => showToast('Router online', '4 Sources connected · Policy v18 · Context v12'), 700);
   connectRuntime();
 }
 
