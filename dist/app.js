@@ -3,6 +3,7 @@ const state = {
   filter: 'all',
   boardView: 'board',
   selectedTaskId: null,
+  chainTaskId: null,
   runtime: { connected:false, executors:[], tasks:[], workspace:null },
   tasks: []
 };
@@ -38,7 +39,7 @@ function taskCard(task) {
     || task.column === state.filter;
   if (!show) return '';
   return `
-    <article class="task-card" data-task-id="${task.id}" tabindex="0" role="button" aria-label="查看 ${escapeHtml(task.title)}">
+    <article class="task-card ${state.chainTaskId === task.id ? 'selected' : ''}" data-task-id="${task.id}" tabindex="0" role="button" aria-label="选择并查看 ${escapeHtml(task.title)}">
       <div class="task-top"><span>${task.ticket} · ${task.id}</span><span class="priority">${task.priority}</span></div>
       <h4>${escapeHtml(task.title)}</h4>
       <p>${escapeHtml(task.desc)}</p>
@@ -90,6 +91,9 @@ function openTask(id) {
   const task = state.tasks.find(t => t.id === id);
   if (!task) return;
   state.selectedTaskId = id;
+  state.chainTaskId = id;
+  $$('.task-card').forEach(card => card.classList.toggle('selected', card.dataset.taskId === id));
+  renderLiveChain();
   $('#drawerTicket').textContent = `${task.ticket} #${task.id}`;
   $('#drawerTitle').textContent = task.title;
   $('#drawerStage').textContent = {ready:'待开始',authorized:'已授权',working:'进行中',needs:'待处理',done:'已完成'}[task.column] || task.column;
@@ -197,11 +201,21 @@ function renderSidePanels() {
 }
 
 function renderLiveChain() {
-  const task = [...state.tasks].sort((a,b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))[0];
+  const task = state.tasks.find(item => item.id === state.chainTaskId);
   const stages = $$('[data-live-stage]');
   stages.forEach(stage => stage.classList.remove('done','active','warning'));
   $$('.live-flow > span').forEach(line => line.classList.remove('done','active'));
-  if (!task) return;
+  if (!task) {
+    $('#liveChainTask').textContent = '请从下方任务列表中选择一条任务';
+    const badge = $('#liveChainStatus');
+    badge.className = 'flow-status idle';
+    badge.textContent = '未选择';
+    $('#liveChainProject').textContent = '—';
+    $('#liveChainRoute').textContent = '等待选择任务';
+    $('#liveChainExecutor').textContent = '—';
+    $('#liveChainSession').textContent = '—';
+    return;
+  }
   const route = task.desktop?.route;
   const status = task.runtimeStatus;
   const reached = status === 'completed' ? 5 : ['running','desktop_active'].includes(status) ? 4 : 3;
@@ -326,7 +340,7 @@ async function dispatchCommand() {
       const response = await runtimeFetch('/api/tasks', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ prompt:value, executor:$('#executorSelect').value }) });
       const task = await response.json();
       if (!response.ok) throw new Error(task.error || 'Unable to create task');
-      input.value = ''; input.style.height = 'auto'; upsertRuntimeTask(task);
+      input.value = ''; input.style.height = 'auto'; state.chainTaskId = task.id; upsertRuntimeTask(task);
       addActivity(`Ticket ${task.id} started`, `${task.executor} Executor accepted the Assignment`, 'green');
       showToast('任务已进入队列', ['codex','workbuddy'].includes(task.executor) ? `Desktop Bridge 正在通过 ${task.executor} 桌面应用创建可见任务。` : `${task.executor} 正在 ${task.cwd || '项目目录'} 中执行。`);
     } catch (error) { showToast('任务启动失败', error.message); }
