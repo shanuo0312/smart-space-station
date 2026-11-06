@@ -49,9 +49,12 @@ test('Executable discovery falls back to absolute application paths', () => {
 test('WorkBuddy desktop dispatch submits through the real composer and verifies acceptance', () => {
   const scriptPath = fileURLToPath(new URL('./desktop-dispatch.applescript', import.meta.url));
   const script = readFileSync(scriptPath, 'utf8');
-  assert.match(script, /退出当前 Buddy 应用/);
+  assert.match(script, /repeat with editorAttempt from 1 to 20/);
+  assert.match(script, /repeat with sendAttempt from 1 to 12/);
+  assert.match(script, /keystroke "a" using command down/);
   assert.match(script, /keystroke "v" using command down/);
   assert.match(script, /WorkBuddy Send control stayed disabled after paste/);
   assert.match(script, /WorkBuddy did not accept the submitted task/);
+  assert.ok(!/WorkBuddy New Task control was not found/.test(script));
   assert.ok(!/set value of promptField to taskPrompt/.test(script));
 });

@@ -70,31 +70,39 @@ tell application "System Events"
       delay 0.3
       set the clipboard to oldClipboard
     else
-      -- WorkBuddy may keep a third-party Buddy scene active even after the
-      -- "New Task" tab is selected. Leave that scene before locating the
-      -- generic task composer.
-      set exitBuddyControl to my findNamedElement(window 1, "退出当前 Buddy 应用", "AXButton")
-      if exitBuddyControl is not missing value then
-        click exitBuddyControl
-        delay 0.8
-      end if
+      -- WorkBuddy rebuilds its web editor asynchronously and the New Task
+      -- control is not always exposed while that transition is happening.
+      -- Use it when available, but an existing visible composer is also a
+      -- valid dispatch target.
       set newTaskControl to my findNamedElement(window 1, "新建任务", "")
-      if newTaskControl is missing value then error "WorkBuddy New Task control was not found"
-      click newTaskControl
-      delay 1
-      set promptField to my findEditableElement(window 1)
+      if newTaskControl is not missing value then click newTaskControl
+
+      set promptField to missing value
+      repeat with editorAttempt from 1 to 20
+        set promptField to my findEditableElement(window 1)
+        if promptField is not missing value then exit repeat
+        delay 0.5
+      end repeat
       if promptField is missing value then error "Desktop prompt field was not found"
       click promptField
+      keystroke "a" using command down
       set oldClipboard to the clipboard
       set the clipboard to taskPrompt
       keystroke "v" using command down
-      delay 0.6
+      delay 0.8
       set the clipboard to oldClipboard
 
       -- Setting AXValue directly does not fire React's input event. Pasting
       -- above should enable the real send control; refuse to report success
       -- unless WorkBuddy confirms that state.
-      set sendControl to my findNamedElement(window 1, "发送", "AXButton")
+      set sendControl to missing value
+      repeat with sendAttempt from 1 to 12
+        set sendControl to my findNamedElement(window 1, "发送", "AXButton")
+        if sendControl is not missing value then
+          if (enabled of sendControl) is true then exit repeat
+        end if
+        delay 0.5
+      end repeat
       if sendControl is missing value then error "WorkBuddy Send control was not found"
       if (enabled of sendControl) is false then error "WorkBuddy Send control stayed disabled after paste"
       click sendControl
