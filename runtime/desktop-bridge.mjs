@@ -66,7 +66,7 @@ export class DesktopBridge {
     try {
       await writeFile(promptPath, prompt, 'utf8');
       ({ stdout } = await execFileAsync('osascript', [dispatchScript], {
-        encoding:'utf8', timeout:20_000, maxBuffer:1024 * 1024,
+        encoding:'utf8', timeout:30_000, maxBuffer:1024 * 1024,
         env:{
           ...process.env, SSS_DESKTOP_TARGET:id, SSS_DESKTOP_PROMPT_FILE:promptPath,
           SSS_CODEX_THREAD_ID:route?.threadId || '', SSS_CODEX_THREAD_TITLE:route?.threadTitle || ''
