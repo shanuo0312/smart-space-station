@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { claudeArgs, cursorArgs, ExecutorRegistry, extractMessage, firstExecutable } from './executors.mjs';
 import { desktopApp } from './desktop-bridge.mjs';
 
@@ -42,4 +44,14 @@ test('Cursor uses sandbox and auto-review without force mode', () => {
 
 test('Executable discovery falls back to absolute application paths', () => {
   assert.equal(firstExecutable(['definitely-not-installed', '/bin/sh']), '/bin/sh');
+});
+
+test('WorkBuddy desktop dispatch submits through the real composer and verifies acceptance', () => {
+  const scriptPath = fileURLToPath(new URL('./desktop-dispatch.applescript', import.meta.url));
+  const script = readFileSync(scriptPath, 'utf8');
+  assert.match(script, /退出当前 Buddy 应用/);
+  assert.match(script, /keystroke "v" using command down/);
+  assert.match(script, /WorkBuddy Send control stayed disabled after paste/);
+  assert.match(script, /WorkBuddy did not accept the submitted task/);
+  assert.ok(!/set value of promptField to taskPrompt/.test(script));
 });

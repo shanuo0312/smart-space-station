@@ -70,15 +70,48 @@ tell application "System Events"
       delay 0.3
       set the clipboard to oldClipboard
     else
+      -- WorkBuddy may keep a third-party Buddy scene active even after the
+      -- "New Task" tab is selected. Leave that scene before locating the
+      -- generic task composer.
+      set exitBuddyControl to my findNamedElement(window 1, "退出当前 Buddy 应用", "AXButton")
+      if exitBuddyControl is not missing value then
+        click exitBuddyControl
+        delay 0.8
+      end if
       set newTaskControl to my findNamedElement(window 1, "新建任务", "")
       if newTaskControl is missing value then error "WorkBuddy New Task control was not found"
       click newTaskControl
       delay 1
       set promptField to my findEditableElement(window 1)
       if promptField is missing value then error "Desktop prompt field was not found"
-      set value of promptField to taskPrompt
-      delay 0.3
-      key code 36
+      click promptField
+      set oldClipboard to the clipboard
+      set the clipboard to taskPrompt
+      keystroke "v" using command down
+      delay 0.6
+      set the clipboard to oldClipboard
+
+      -- Setting AXValue directly does not fire React's input event. Pasting
+      -- above should enable the real send control; refuse to report success
+      -- unless WorkBuddy confirms that state.
+      set sendControl to my findNamedElement(window 1, "发送", "AXButton")
+      if sendControl is missing value then error "WorkBuddy Send control was not found"
+      if (enabled of sendControl) is false then error "WorkBuddy Send control stayed disabled after paste"
+      click sendControl
+      delay 1.5
+
+      -- A successful submit clears or replaces the composer. If the original
+      -- prompt is still present, the click was not accepted.
+      set submitAccepted to true
+      try
+        set remainingPrompt to value of promptField as text
+        if remainingPrompt contains taskPrompt then set submitAccepted to false
+      on error
+        -- The composer disappearing or being replaced is also a successful
+        -- submission signal.
+        set submitAccepted to true
+      end try
+      if submitAccepted is false then error "WorkBuddy did not accept the submitted task"
     end if
   end tell
 end tell

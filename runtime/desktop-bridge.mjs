@@ -84,6 +84,7 @@ export class DesktopBridge {
     return {
       app:id, bundleId:app.bundleId, appName:app.appName,
       dispatchedAt:new Date().toISOString(), transport:'macos-accessibility', receipt:stdout.trim(),
+      ...(id === 'workbuddy' ? { submissionVerified:true } : {}),
       ...(route ? { route } : {})
     };
   }
