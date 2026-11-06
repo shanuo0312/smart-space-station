@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Smart Space Station</title>
-  <link rel="stylesheet" href="./styles.css?v=15">
+  <link rel="stylesheet" href="./styles.css?v=16">
 </head>
 <body>
+  <div class="hud-overlay" aria-hidden="true"><i></i><i></i><i></i><i></i><span></span></div>
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">S</span><div><strong>Smart Space</strong><small>AI 工作台</small></div></div>
@@ -37,7 +38,7 @@
       <section class="view active" id="projectView" data-page="project">
         <div class="workspace-head">
           <div><span class="eyebrow">SMART SPACE STATION</span><h1>今天要推进什么？</h1><p>描述目标，工作台会选择合适的 AI 工具和项目线程。</p><div class="hero-telemetry" aria-label="系统实时状态"><span><i></i>智能路由在线</span><span><i></i>多任务并行</span><span><i></i>上下文持续同步</span></div></div>
-          <div class="workspace-actions"><button class="quiet-button" id="contextButton">项目上下文</button><button class="quiet-button" id="pauseButton"><i></i><span>暂停项目</span></button></div>
+          <div class="workspace-actions"><div class="arc-reactor" aria-hidden="true"><i></i><b>AI</b><span>CORE ONLINE</span></div><button class="quiet-button" id="contextButton">项目上下文</button><button class="quiet-button" id="pauseButton"><i></i><span>暂停项目</span></button></div>
         </div>
 
         <section class="composer-card" aria-label="创建任务"><div class="composer-glow" aria-hidden="true"></div>
@@ -113,6 +114,6 @@
   <div class="modal-backdrop" id="modalBackdrop"></div>
   <section class="context-modal" id="contextModal" aria-hidden="true" aria-label="项目上下文"><div class="drawer-head"><div><span>PROJECT CONTEXT</span><h2>Smart Space Station</h2></div><button id="closeContext">×</button></div><div class="context-content"><div class="context-nav"><button class="active">目标</button><button>约定</button><button>决策</button><button>风险</button></div><div class="context-editor"><span class="eyebrow">CONTEXT V12</span><h3>项目目标</h3><p>统一接入 Codex、Claude Code、WorkBuddy 与 Cursor，并保持任务上下文连续。</p><h3>完成标准</h3><ul><li>任务路由可追踪</li><li>必要测试通过</li><li>结果回写工作台</li></ul><h3>默认路由</h3><p>Codex 无法匹配项目线程时，进入“000号员工”。</p></div></div></section>
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>
-  <script src="./app.js?v=15"></script>
+  <script src="./app.js?v=16"></script>
 </body>
 </html>
