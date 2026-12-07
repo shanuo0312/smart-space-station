@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>北京 → 河南（郑州）路线规划</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif; }
+  #map { width: 100%; height: 100vh; }
+
+  .panel {
+    position: absolute; top: 16px; left: 16px; width: 336px;
+    max-height: calc(100vh - 32px); overflow-y: auto;
+    background: rgba(20, 24, 32, 0.93); backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 14px;
+    color: #E8EAF0; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45); z-index: 1000;
+  }
+  .panel::-webkit-scrollbar { width: 6px; }
+  .panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 3px; }
+
+  .panel-header {
+    padding: 14px 16px 12px; border-bottom: 1px solid rgba(255,255,255,.08);
+    position: sticky; top: 0; background: rgba(20,24,32,.97); border-radius: 14px 14px 0 0;
+    cursor: pointer; user-select: none;
+  }
+  .panel-header h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .5px; }
+  .panel-header h1 .arrow { color: #4C8DFF; margin: 0 4px; }
+  .panel-header .sub { margin-top: 3px; font-size: 11.5px; color: #9AA3B5; }
+  .panel-body { padding: 6px 16px 14px; }
+
+  .card { padding: 10px 0; border-bottom: 1px dashed rgba(255,255,255,.08); }
+  .card:last-child { border-bottom: none; }
+  .card-title { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: #F0F2F8; }
+  .card-title .tag { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; margin-left: auto; }
+  .tag-best { background: rgba(76, 141, 255, .18); color: #7EB1FF; border: 1px solid rgba(76, 141, 255, .45); }
+  .tag-meh  { background: rgba(255, 107, 74, .12); color: #FF9C82; border: 1px solid rgba(255, 107, 74, .35); }
+  .card-line { margin-top: 5px; font-size: 12px; color: #AEB6C6; line-height: 1.75; }
+  .card-line b { color: #E4E8F2; font-weight: 600; }
+  .hl { color: #7EB1FF; font-weight: 700; }
+
+  .route-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .chip { font-size: 10.5px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.09); color: #C6CCDA; }
+  .chip.hwy { background: rgba(61, 123, 255, .14); border-color: rgba(61,123,255,.4); color: #8FB8FF; }
+
+  .footnote { margin-top: 10px; font-size: 10.5px; color: #7C8496; line-height: 1.7; }
+  .collapse-hint { float: right; font-size: 11px; color: #6B7385; font-weight: 400; }
+</style>
+
+<script type="text/javascript">
+  window._TMapSecurityConfig = {
+    serviceHost: 'http://127.0.0.1:__WB_HTTP_PORT__/_TMapService/_wbt/__WB_TMAP_SECRET__',
+  };
+</script>
+<script src="https://map.qq.com/api/gljs?v=1.exp&libraries=service"></script>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="panel" id="panel">
+  <div class="panel-header" id="panelHeader">
+    <h1>北京 <span class="arrow">→</span> 郑州（河南）<span class="collapse-hint" id="collapseHint">点击收起</span></h1>
+    <div class="sub">路线规划 · 2026-11-06（周五） · 全程沿 G4 京港澳高速走廊</div>
+  </div>
+  <div class="panel-body" id="panelBody">
+
+    <div class="card">
+      <div class="card-title">🚄 高铁（推荐）<span class="tag tag-best">首选 · 最快</span></div>
+      <div class="card-line">
+        北京西 → 郑州东，最快 <span class="hl">2 小时 20 分</span>（直达）<br>
+        二等座 <b>¥315–371</b> · 一等座 <b>¥504–593</b> · 全天 60+ 班次<br>
+        今日参考：<b>G323</b> 15:00 → 17:20（¥352）；<b>G571</b> 13:37 → 17:00
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🚗 驾车（地图路线）</div>
+      <div class="card-line">
+        <span id="driveStats">约 717 km · 约 7.5–8 小时（实时规划中…）</span><br>
+        油费 + 过路费约 <b>¥650–800</b>，建议两人以上分摊/顺路才划算
+      </div>
+      <div class="route-chips">
+        <span class="chip hwy">G4 京港澳高速</span>
+        <span class="chip">保定</span><span class="chip">石家庄</span><span class="chip">邢台</span>
+        <span class="chip">邯郸</span><span class="chip">安阳</span><span class="chip">新乡</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🚆 普速 / 动卧（省钱）</div>
+      <div class="card-line">
+        北京丰台 / 北京西 → 郑州，约 <b>6–6.5 小时</b><br>
+        硬座 <b>¥93</b> 起 · 硬卧 ¥163 · 动卧 ¥177–259（夜间车更省一晚住宿）
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">✈️ 飞机<span class="tag tag-meh">不推荐</span></div>
+      <div class="card-line">
+        飞行仅 1.5h，但加两头机场接驳门到门约 4h，<b>¥680–920</b>，性价比不如高铁
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📍 去河南其他城市（到郑州后加一段高铁）</div>
+      <div class="card-line">
+        洛阳龙门 <b>+30–40 分钟</b>（¥60–95）· 开封 <b>+20 分钟</b><br>
+        安阳（殷墟）· 新乡（万仙山）可直达，无需折返郑州
+      </div>
+    </div>
+
+    <div class="footnote">
+      提示：今日多班次二等座已售罄，建议 12306 提交候补（成功率较高）或选无座/一等座。数据来源：12306 / 腾讯地图路线规划。
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var BJ = { lat: 39.9087, lng: 116.3975, name: '北京' };   // 天安门
+  var ZZ = { lat: 34.7533, lng: 113.6650, name: '郑州' };   // 二七广场
+  var VIA = [
+    { name: '保定',   lat: 38.874, lng: 115.465 },
+    { name: '石家庄', lat: 38.042, lng: 114.515 },
+    { name: '邢台',   lat: 37.068, lng: 114.505 },
+    { name: '邯郸',   lat: 36.626, lng: 114.539 },
+    { name: '安阳',   lat: 36.098, lng: 114.392 },
+    { name: '新乡',   lat: 35.303, lng: 113.937 }
+  ];
+
+  var map = new TMap.Map('map', {
+    zoom: 7,
+    center: new TMap.LatLng(37.3, 115.0)
+  });
+
+  function dotSvg(color, r) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28">' +
+      '<circle cx="14" cy="14" r="' + r + '" fill="' + color + '" stroke="#ffffff" stroke-width="3"/></svg>';
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+
+  // 起终点与途经城市标注
+  var markerGeoms = [
+    { id: 'bj', styleId: 'start', position: new TMap.LatLng(BJ.lat, BJ.lng), content: '北京' },
+    { id: 'zz', styleId: 'end',   position: new TMap.LatLng(ZZ.lat, ZZ.lng), content: '郑州' }
+  ];
+  var labelGeoms = [
+    { id: 'lbj', styleId: 'big', position: new TMap.LatLng(BJ.lat, BJ.lng), content: '北京 · 起点' },
+    { id: 'lzz', styleId: 'big', position: new TMap.LatLng(ZZ.lat, ZZ.lng), content: '郑州 · 终点' }
+  ];
+  VIA.forEach(function (c, i) {
+    markerGeoms.push({ id: 'v' + i, styleId: 'via', position: new TMap.LatLng(c.lat, c.lng) });
+    labelGeoms.push({ id: 'lv' + i, styleId: 'city', position: new TMap.LatLng(c.lat, c.lng), content: c.name });
+  });
+
+  new TMap.MultiMarker({
+    map: map,
+    styles: {
+      start: new TMap.MarkerStyle({ width: 28, height: 28, anchor: { x: 14, y: 14 }, src: dotSvg('#3D7BFF', 11) }),
+      end:   new TMap.MarkerStyle({ width: 28, height: 28, anchor: { x: 14, y: 14 }, src: dotSvg('#FF6B4A', 11) }),
+      via:   new TMap.MarkerStyle({ width: 14, height: 14, anchor: { x: 7,  y: 7  }, src: dotSvg('#8A93A6', 5)  })
+    },
+    geometries: markerGeoms
+  });
+
+  new TMap.MultiLabel({
+    map: map,
+    styles: {
+      big:   new TMap.LabelStyle({ color: '#FFFFFF', size: 13, offset: { x: 0, y: -22 }, strokeColor: '#000000', strokeWidth: 3 }),
+      city:  new TMap.LabelStyle({ color: '#D5DAE4', size: 11, offset: { x: 0, y: -14 }, strokeColor: '#000000', strokeWidth: 2 })
+    },
+    geometries: labelGeoms
+  });
+
+  function drawRoute(path, dashed) {
+    new TMap.MultiPolyline({
+      map: map,
+      styles: {
+        main: new TMap.PolylineStyle({
+          color: '#3D7BFF', width: 7, borderWidth: 2, borderColor: '#123C9E',
+          lineCap: 'round', showArrow: true,
+          dashArray: dashed ? [18, 14] : undefined
+        })
+      },
+      geometries: [{ id: 'route', styleId: 'main', paths: path }]
+    });
+    var bounds = new TMap.LatLngBounds();
+    path.forEach(function (p) { bounds.extend(p); });
+    map.fitBounds(bounds, 100);
+  }
+
+  // 驾车路线规划（实时），失败则退化为途经点示意线
+  var driving = new TMap.service.Driving({ policy: 'LEAST_TIME' });
+  driving.searchRoute({
+    from: new TMap.LatLng(BJ.lat, BJ.lng),
+    to: new TMap.LatLng(ZZ.lat, ZZ.lng)
+  }).then(function (res) {
+    var routes = (res && res.result && res.result.routes) || [];
+    if (!routes.length) throw new Error('empty');
+    var r = routes[0];
+    var path = (r.polyline || []).map(function (p) { return new TMap.LatLng(p.lat, p.lng); });
+    drawRoute(path, false);
+    var km = Math.round(r.distance / 1000);
+    var h = Math.floor(r.duration / 3600);
+    var m = Math.round((r.duration % 3600) / 60);
+    document.getElementById('driveStats').textContent =
+      '约 ' + km + ' km · 约 ' + h + ' 小时' + (m > 0 ? ' ' + m + ' 分' : '') + '（含市区，G4 京港澳高速为主）';
+  }).catch(function () {
+    var path = [BJ].concat(VIA).concat([ZZ]).map(function (p) { return new TMap.LatLng(p.lat, p.lng); });
+    drawRoute(path, true);
+    document.getElementById('driveStats').textContent = '约 717 km · 约 7.5–8 小时（G4 京港澳高速，示意路线）';
+  });
+
+  // 面板折叠
+  var header = document.getElementById('panelHeader');
+  var body = document.getElementById('panelBody');
+  var hint = document.getElementById('collapseHint');
+  header.addEventListener('click', function () {
+    var collapsed = body.style.display === 'none';
+    body.style.display = collapsed ? '' : 'none';
+    hint.textContent = collapsed ? '点击收起' : '点击展开';
+  });
+})();
+</script>
+</body>
+</html>
