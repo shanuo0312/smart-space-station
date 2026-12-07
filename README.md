@@ -10,6 +10,31 @@ npm start
 
 然后访问 `http://127.0.0.1:4317`。本地 Runtime 只监听 `127.0.0.1`，默认工作目录是项目根目录。
 
+## macOS 桌面 App
+
+Apple Silicon 安装包位于：
+
+```text
+release/Smart-Space-Station-0.4.0-arm64.dmg
+```
+
+打开 DMG 后，将 **Smart Space Station** 拖入“应用程序”。App 会自动启动和关闭内置 Local Runtime，不需要再打开终端运行 `npm start`。
+
+首次通过 Codex 或 WorkBuddy 派发任务时，请在“系统设置 → 隐私与安全性 → 辅助功能”中允许 **Smart Space Station**。这是 App 自己的权限，和终端已有的权限相互独立。
+
+原生菜单支持：
+
+- 选择或打开当前 AI 任务工作目录；
+- 重新加载、缩放与全屏；
+- 直接打开 macOS 辅助功能设置。
+
+重新构建安装包：
+
+```bash
+npm install
+npm run desktop:dmg
+```
+
 当前实现会自动探测：
 
 - `codex`：通过 macOS Desktop Bridge 把任务发送到 `smart-space-station` 项目中的既有 Chat，不调用 Codex CLI；按线程主题匹配，无法识别时固定路由到“000号员工”；

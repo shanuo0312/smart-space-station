@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const dispatchScript = fileURLToPath(new URL('./desktop-dispatch.applescript', import.meta.url));
+const sourceDispatchScript = fileURLToPath(new URL('./desktop-dispatch.applescript', import.meta.url));
+const unpackedDispatchScript = sourceDispatchScript.replace(`${join('app.asar', 'runtime')}`, `${join('app.asar.unpacked', 'runtime')}`);
+const dispatchScript = existsSync(unpackedDispatchScript) ? unpackedDispatchScript : sourceDispatchScript;
 const execFileAsync = promisify(execFile);
 
 const DESKTOP_APPS = {

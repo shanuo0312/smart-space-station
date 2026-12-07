@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="63%"><stop offset="0" stop-color="#12374a"/><stop offset=".58" stop-color="#06131d"/><stop offset="1" stop-color="#01060a"/></radialGradient>
+    <linearGradient id="cyan" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#eaffff"/><stop offset=".25" stop-color="#5cf6ff"/><stop offset="1" stop-color="#008cff"/></linearGradient>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="18" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="218" fill="url(#bg)"/>
+  <rect x="61" y="61" width="902" height="902" rx="207" fill="none" stroke="#27dfff" stroke-opacity=".35" stroke-width="4"/>
+  <g transform="translate(512 512)" fill="none" stroke="url(#cyan)" filter="url(#glow)">
+    <circle r="294" stroke-width="10" stroke-dasharray="32 16 5 16" opacity=".64"/><circle r="226" stroke-width="4" stroke-dasharray="5 22" opacity=".7"/>
+    <path d="M0-258 224 129 0 258-224 129-224-129Z" stroke-width="14" opacity=".38"/><circle r="152" fill="#062533" fill-opacity=".76" stroke-width="18"/><circle r="112" fill="#16e7ff" fill-opacity=".13" stroke-width="5"/>
+  </g>
+  <text x="512" y="565" text-anchor="middle" fill="#eaffff" font-size="150" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-weight="800" letter-spacing="-8">SS</text>
+  <text x="512" y="691" text-anchor="middle" fill="#55e8ff" font-size="34" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-weight="600" letter-spacing="14">COMMAND</text>
+</svg>

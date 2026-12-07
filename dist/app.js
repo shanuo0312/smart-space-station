@@ -1,3 +1,5 @@
+if (new URLSearchParams(location.search).has('desktop')) document.documentElement.classList.add('native-shell');
+
 const state = {
   paused: false,
   filter: 'all',
@@ -394,7 +396,7 @@ function renderExecution() {
     <p>${escapeHtml(executor.description || '')}</p>
     <div class="executor-meta"><span>${escapeHtml(executor.mode)}</span><span>${escapeHtml(executor.version || 'not detected')}</span></div>
   </article>`).join('');
-  const taskRows = runtime.tasks.length ? runtime.tasks.map(task => `<div class="runtime-task-row"><strong>${escapeHtml(task.title)}</strong><span>${escapeHtml(task.executor)}</span><span>${escapeHtml(task.status)}</span><span>${task.desktop?.route ? escapeHtml(task.desktop.route.threadTitle) : task.sessionId ? escapeHtml(task.sessionId.slice(0,8)) : 'starting'}</span></div>`).join('') : '<div class="runtime-task-row"><span>No local runtime tasks yet</span><span>—</span><span>—</span><span>—</span></div>';
+  const taskRows = runtime.tasks.length ? runtime.tasks.map(task => `<div class="runtime-task-row" data-status="${escapeHtml(task.status)}"><strong>${escapeHtml(task.title)}</strong><span>${escapeHtml(task.executor)}</span><span>${escapeHtml(task.status)}</span><span>${task.desktop?.route ? escapeHtml(task.desktop.route.threadTitle) : task.sessionId ? escapeHtml(task.sessionId.slice(0,8)) : 'starting'}</span></div>`).join('') : '<div class="runtime-task-row"><span>No local runtime tasks yet</span><span>—</span><span>—</span><span>—</span></div>';
   $('#genericView').innerHTML = `${pageIntro('EXECUTOR REGISTRY','Execution','Codex 与 WorkBuddy 通过桌面端执行；Claude Code、Cursor 与 Harness 保留各自执行路径。')}
     <div class="runtime-banner"><div><strong>${runtime.connected?'Local Runtime connected':'Local Runtime required'}</strong><span>${runtime.connected ? `Workspace · ${escapeHtml(runtime.workspace)}` : '托管页面不会直接访问你的 Mac；在本地启动工作台后即可执行真实任务。'}</span></div><code>cd workbench && npm start</code></div>
     <div class="executor-grid">${executorCards}</div>
