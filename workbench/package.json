@@ -1,0 +1,49 @@
+{
+  "name": "smart-space-station-workbench",
+  "productName": "Smart Space Station",
+  "version": "0.4.0",
+  "description": "A local AI command center for Codex, WorkBuddy, Claude Code and Cursor.",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "node runtime/server.mjs --workspace ..",
+    "desktop:dev": "electron .",
+    "desktop:pack": "electron-builder --mac dir",
+    "desktop:dmg": "electron-builder --mac dmg",
+    "test": "node --test runtime/*.test.mjs",
+    "check": "node --check dist/app.js && node --check runtime/server.mjs && node --check runtime/desktop-bridge.mjs && node --check desktop/main.cjs && osacompile -o /tmp/smart-space-station-desktop-dispatch.scpt runtime/desktop-dispatch.applescript && node --test runtime/*.test.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.3.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.smartspacestation.workbench",
+    "productName": "Smart Space Station",
+    "asar": true,
+    "asarUnpack": ["runtime/desktop-dispatch.applescript"],
+    "files": ["desktop/**/*", "dist/**/*", "runtime/**/*.mjs", "runtime/**/*.applescript", "package.json"],
+    "directories": { "output": "release", "buildResources": "build" },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "icon": "build/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "Smart Space Station uses Apple Events to create visible tasks in Codex and WorkBuddy.",
+        "NSHumanReadableCopyright": "Copyright © 2026 Smart Space Station"
+      }
+    },
+    "dmg": {
+      "title": "Smart Space Station ${version}",
+      "artifactName": "Smart-Space-Station-${version}-${arch}.${ext}",
+      "window": { "width": 600, "height": 420 },
+      "contents": [
+        { "x": 165, "y": 205 },
+        { "x": 435, "y": 205, "type": "link", "path": "/Applications" }
+      ]
+    }
+  }
+}

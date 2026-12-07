@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Smart Space Station</title>
+  <link rel="stylesheet" href="./styles.css?v=17">
+</head>
+<body>
+  <div class="hud-overlay" aria-hidden="true"><i></i><i></i><i></i><i></i><span></span></div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">S</span><div><strong>Smart Space</strong><small>AI 工作台</small></div></div>
+      <nav class="main-nav" aria-label="主导航">
+        <button class="nav-item active" data-view="project"><span>⌂</span>工作台</button>
+        <button class="nav-item" data-view="overview"><span>◉</span>待处理<i id="navNeedsCount">0</i></button>
+        <button class="nav-item" data-view="portfolio"><span>◇</span>项目</button>
+        <button class="nav-item" data-view="execution"><span>▷</span>执行器</button>
+        <button class="nav-item" data-view="settings"><span>⚙</span>设置</button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="mini-status"><i></i><span><strong>系统正常</strong><small>4 个执行器就绪</small></span></div>
+        <button class="profile"><span>XY</span><div><strong>星阳</strong><small>Workspace owner</small></div><b>•••</b></button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="打开导航">☰</button>
+        <div class="breadcrumb" id="breadcrumb"><span>Smart Space Station</span><i>/</i><strong>工作台</strong></div>
+        <div class="top-actions">
+          <button class="runtime-chip" id="runtimeChip"><i></i><b>Runtime checking</b></button>
+          <button class="icon-button" aria-label="通知">♢<i id="notificationCount">0</i></button>
+        </div>
+      </header>
+
+      <section class="view active" id="projectView" data-page="project">
+        <div class="workspace-head">
+          <div><span class="eyebrow">SMART SPACE STATION</span><h1>今天要推进什么？</h1><p>描述目标，工作台会选择合适的 AI 工具和项目线程。</p><div class="hero-telemetry" aria-label="系统实时状态"><span><i></i>智能路由在线</span><span><i></i>多任务并行</span><span><i></i>上下文持续同步</span></div></div>
+          <div class="workspace-actions"><div class="arc-reactor" aria-hidden="true"><i></i><b>AI</b><span>CORE ONLINE</span></div><button class="quiet-button" id="contextButton">项目上下文</button><button class="quiet-button" id="pauseButton"><i></i><span>暂停项目</span></button></div>
+        </div>
+
+        <section class="composer-card" aria-label="创建任务"><div class="composer-glow" aria-hidden="true"></div>
+          <textarea id="commandInput" rows="2" placeholder="例如：检查当前项目的线程路由逻辑，并修复发现的问题…"></textarea>
+          <div class="composer-actions">
+            <div class="executor-field"><span>交给</span><select id="executorSelect" aria-label="选择执行器"><option value="auto">自动选择</option></select></div>
+            <span class="routing-hint" id="routingHint">正在检查本地 Runtime…</span>
+            <span class="shortcut">⌘ Enter</span>
+            <button class="primary-button" id="sendCommand">开始任务 <span>→</span></button>
+          </div>
+        </section>
+
+        <div class="summary-grid">
+          <article><span class="summary-icon blue">↗</span><div><small>进行中</small><strong id="metricWorking">0</strong></div></article>
+          <article><span class="summary-icon amber">!</span><div><small>需要处理</small><strong id="metricNeeds">0</strong></div></article>
+          <article><span class="summary-icon green">✓</span><div><small>今日完成</small><strong id="metricDone">0</strong></div></article>
+          <article><span class="summary-icon violet">◎</span><div><small>可用执行器</small><strong id="metricExecutors">—</strong></div></article>
+        </div>
+
+        <section class="flow-card" id="chainLiveCard" aria-label="实时运行链路">
+          <div class="flow-head">
+            <div><span class="eyebrow">SELECTED TASK</span><h2>任务运行链路</h2><p id="liveChainTask">请从下方任务列表中选择一条任务</p></div>
+            <span class="flow-status idle" id="liveChainStatus">未选择</span>
+          </div>
+          <div class="live-flow" id="liveFlow">
+            <div class="flow-stage" data-live-stage="1"><i>1</i><strong>任务进入</strong><small>接收你的目标</small></div><span></span>
+            <div class="flow-stage" data-live-stage="2"><i>2</i><strong>Router 判断</strong><small>选择执行器</small></div><span></span>
+            <div class="flow-stage" data-live-stage="3"><i>3</i><strong>项目与线程</strong><small>保持上下文连续</small></div><span></span>
+            <div class="flow-stage" data-live-stage="4"><i>4</i><strong>桌面端执行</strong><small>Codex / WorkBuddy</small></div><span></span>
+            <div class="flow-stage" data-live-stage="5"><i>5</i><strong>结果回写</strong><small>同步状态与产物</small></div>
+          </div>
+          <div class="flow-details">
+            <div><span>项目</span><strong id="liveChainProject">—</strong></div>
+            <div><span>路由</span><strong id="liveChainRoute">等待选择任务</strong></div>
+            <div><span>执行器</span><strong id="liveChainExecutor">—</strong></div>
+            <div><span>会话</span><strong id="liveChainSession">—</strong></div>
+          </div>
+        </section>
+
+        <div class="dashboard-grid">
+          <section class="task-panel">
+            <div class="section-head"><div><h2>任务</h2><span id="taskCount">0 项</span></div><div class="task-filters"><button class="filter-button active" data-filter="all">全部</button><button class="filter-button" data-filter="active">进行中</button><button class="filter-button" data-filter="needs">待处理</button><button class="filter-button" data-filter="done">已完成</button></div></div>
+            <div class="view-switch" hidden><button data-board-view="list"></button></div>
+            <div class="board" id="board"></div>
+          </section>
+
+          <aside class="right-column">
+            <section class="side-card"><div class="section-head"><div><h2>需要你处理</h2><span id="attentionCount">0 项</span></div><button data-view-jump="overview">查看全部</button></div><div id="attentionList" class="attention-list"><div class="empty-side">暂无待处理事项</div></div></section>
+            <section class="side-card activity-card"><div class="section-head"><div><h2>最近动态</h2><span>真实任务</span></div></div><ol id="activityList"><li class="empty-side">暂无任务动态</li></ol></section>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view content-view" id="overviewView" data-page="overview"></section>
+      <section class="view content-view" id="portfolioView" data-page="portfolio"></section>
+      <section class="view content-view" id="genericView" data-page="generic"></section>
+    </main>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="task-drawer" id="taskDrawer" aria-hidden="true" aria-label="Ticket 详情">
+    <div class="drawer-head"><div><span id="drawerTicket">TICKET</span><h2 id="drawerTitle">任务详情</h2></div><button id="closeDrawer" aria-label="关闭">×</button></div>
+    <div class="drawer-body">
+      <div class="drawer-status-row"><span class="stage-badge" id="drawerStage">WORKING</span><span class="worker-badge" id="drawerWorker">codex</span><time id="drawerTime">ACTIVE</time></div>
+      <section class="drawer-section"><h3>执行进度</h3><div class="execution-chain"><div class="chain-node done"><i>1</i><span><b>已接收</b><small id="chainTrigger">Talk to Router</small></span></div><div class="chain-line done"></div><div class="chain-node done"><i>2</i><span><b>已分配</b><small id="chainEval">Executor</small></span></div><div class="chain-line done"></div><div class="chain-node done"><i>3</i><span><b>已路由</b><small id="chainMandate">Project thread</small></span></div><div class="chain-line active"></div><div class="chain-node active" id="ticketChainNode"><i>4</i><span><b>执行中</b><small id="chainTicket">active</small></span></div></div></section>
+      <section class="drawer-section split-info"><div><span>项目</span><strong id="drawerProject">Smart Space Station</strong></div><div><span>运行环境</span><strong id="drawerMilestone">Local Runtime</strong></div><div><span>上下文</span><strong id="drawerContext">Session</strong></div><div><span>路由方式</span><strong id="drawerMandate">Semantic route</strong></div></section>
+      <section class="drawer-section"><h3>检查项</h3><ul class="criteria-list" id="criteriaList"></ul></section>
+      <section class="drawer-section"><div class="drawer-section-head"><h3>最新结果</h3><span>实时同步</span></div><blockquote id="drawerReport">任务已发送。</blockquote><div class="artifact-row" id="artifactRow"><span>↗</span><div><strong>产物</strong><small>准备就绪</small></div><button>打开</button></div></section>
+    </div>
+    <div class="drawer-footer"><button class="quiet-button" id="stopTask">停止任务</button><button class="primary-button" id="primaryTaskAction">打开桌面端</button></div>
+  </aside>
+
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+  <section class="context-modal" id="contextModal" aria-hidden="true" aria-label="项目上下文"><div class="drawer-head"><div><span>PROJECT CONTEXT</span><h2>Smart Space Station</h2></div><button id="closeContext">×</button></div><div class="context-content"><div class="context-nav"><button class="active">目标</button><button>约定</button><button>决策</button><button>风险</button></div><div class="context-editor"><span class="eyebrow">CONTEXT V12</span><h3>项目目标</h3><p>统一接入 Codex、Claude Code、WorkBuddy 与 Cursor，并保持任务上下文连续。</p><h3>完成标准</h3><ul><li>任务路由可追踪</li><li>必要测试通过</li><li>结果回写工作台</li></ul><h3>默认路由</h3><p>Codex 无法匹配项目线程时，进入“000号员工”。</p></div></div></section>
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <script src="./app.js?v=17"></script>
+</body>
+</html>
